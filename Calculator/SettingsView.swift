@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Binding var themeID: String
     @Binding var haptics: Bool
     @Binding var decimals: Int
+    @Binding var glass: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
 
@@ -23,6 +24,14 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.vertical, 6)
+                }
+
+                Section {
+                    Toggle("液态玻璃效果", isOn: $glass)
+                } header: {
+                    Text("外观")
+                } footer: {
+                    Text("iOS 26 及以上使用系统 Liquid Glass，按键按下时有弹性高光；关闭后恢复平铺按键。")
                 }
 
                 Section {
