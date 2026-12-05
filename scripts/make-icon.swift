@@ -7,10 +7,9 @@ import AppKit
 let size = 1024
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon.png"
 
-let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
-                           bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
-                           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-let ctx = NSGraphicsContext(bitmapImageRep: rep)!.cgContext
+let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 let s = CGFloat(size)
 
 // 背景：雾蓝竖向渐变
@@ -44,7 +43,6 @@ for (x, y) in dots {
     ctx.move(to: CGPoint(x: x, y: y)); ctx.addLine(to: CGPoint(x: x + 0.01, y: y))
 }
 ctx.strokePath()
-ctx.flush()
-
+let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))
 print("wrote \(out)")
