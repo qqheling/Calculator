@@ -6,6 +6,8 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
     case relative, formula, chineseAmount
     case bmi, mortgage, tax
     case invest, tip, date
+    case time, aa, discount
+    case size, random
 
     var id: String { rawValue }
 
@@ -28,6 +30,11 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .invest: return "理财"
         case .tip: return "小费"
         case .date: return "日期"
+        case .time: return "时间计算"
+        case .aa: return "AA 分账"
+        case .discount: return "折扣叠加"
+        case .size: return "尺码对照"
+        case .random: return "随机抽签"
         }
     }
 
@@ -51,6 +58,11 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .invest: return "chart.line.uptrend.xyaxis"
         case .tip: return "creditcard"
         case .date: return "calendar"
+        case .time: return "clock"
+        case .aa: return "person.3"
+        case .discount: return "tag"
+        case .size: return "tshirt"
+        case .random: return "dice"
         }
     }
 
@@ -167,6 +179,11 @@ struct ToolScreen: View {
             case .invest: InvestView()
             case .tip: TipView()
             case .date: DateCalcView()
+            case .time: TimeCalcView()
+            case .aa: AASplitView()
+            case .discount: DiscountView()
+            case .size: SizeChartView()
+            case .random: RandomView()
             }
         }
         .navigationTitle(tool.title)
