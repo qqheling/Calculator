@@ -5,16 +5,22 @@ struct HistoryItem: Codable, Identifiable, Equatable {
     var id = UUID()
     var expression: String
     var result: String
+    var date: Date? = Date()
+    var note: String? = nil
 
     var line: String { "\(expression)=\(result)" }
 }
 
-/// 算式型计算器：输入整条算式，按 = 后写入历史；先乘除后加减。
+/// 算式型计算器：输入整条算式，按 = 后写入历史。
+/// 支持先乘除后加减、括号、百分号（200+10% = 220），用 Decimal 计算避免浮点误差。
 final class CalculatorEngine: ObservableObject {
     static let operators: Set<Character> = ["+", "-", "×", "÷"]
     private static let maxDigitsPerNumber = 15
-    private static let maxExpressionLength = 120
+    private static let maxExpressionLength = 150
     private static let historyKey = "history.v1"
+    private static let deletedKey = "history.deleted"
+    private static let clearedKey = "history.clearedAt"
+    private static let cloudKey = "history.sync.v1"
     private static let historyLimit = 300
 
     @Published private(set) var expression = ""
@@ -31,26 +37,56 @@ final class CalculatorEngine: ObservableObject {
     /// 上一次 = 的结果，按 = 后直接按运算符时接着算
     private var lastResult: String?
 
+    // 同步用：删除过的记录和清空时间，避免合并时被另一台设备「复活」
+    private var deletedIDs: Set<UUID> = []
+    private var clearedAt: Date?
+
+    private var cloudEnabled: Bool { UserDefaults.standard.bool(forKey: "icloudSync") }
+
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.historyKey),
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: Self.historyKey),
            let saved = try? JSONDecoder().decode([HistoryItem].self, from: data) {
             history = saved
         }
+        if let data = d.data(forKey: Self.deletedKey),
+           let ids = try? JSONDecoder().decode(Set<UUID>.self, from: data) {
+            deletedIDs = ids
+        }
+        clearedAt = d.object(forKey: Self.clearedKey) as? Date
+
+        NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: NSUbiquitousKeyValueStore.default, queue: .main
+        ) { [weak self] _ in
+            self?.pullFromCloud()
+        }
     }
 
-    /// 输入过程中的实时结果预览（算式里有运算符时才显示）
+    /// 输入过程中的实时结果预览
     var preview: String? {
-        guard errorMessage == nil,
-              expression.dropFirst().contains(where: { Self.operators.contains($0) }),
-              let last = expression.last, !Self.operators.contains(last),
+        guard errorMessage == nil, !expression.isEmpty,
+              expression.dropFirst().contains(where: { "+-×÷%(".contains($0) }),
+              let last = expression.last, !Self.operators.contains(last), last != "(",
               case .success(let v) = Self.evaluate(expression) else { return nil }
         return format(v)
+    }
+
+    private var openParens: Int {
+        expression.filter { $0 == "(" }.count - expression.filter { $0 == ")" }.count
+    }
+
+    /// 末尾是一个「完整的值」（数字、右括号或百分号）
+    private var endsWithValue: Bool {
+        guard let last = expression.last else { return false }
+        return last.isNumber || last == ")" || last == "%" || last == "."
     }
 
     // MARK: - 按键
 
     func inputDigit(_ d: Int) {
         startFreshIfNeeded()
+        if let last = expression.last, last == ")" || last == "%" { expression.append("×") }
         let number = currentNumber
         let digits = number.filter(\.isNumber).count
         guard digits < Self.maxDigitsPerNumber, expression.count < Self.maxExpressionLength else { return }
@@ -62,6 +98,7 @@ final class CalculatorEngine: ObservableObject {
 
     func inputDecimalPoint() {
         startFreshIfNeeded()
+        if let last = expression.last, last == ")" || last == "%" { expression.append("×") }
         let number = currentNumber
         guard !number.contains("."), expression.count < Self.maxExpressionLength else { return }
         if number.isEmpty || number == "-" { expression += "0" }
@@ -75,20 +112,62 @@ final class CalculatorEngine: ObservableObject {
             justEvaluated = false
             if let r = lastResult { expression = r }
         }
+        guard expression.count < Self.maxExpressionLength else { return }
 
-        if expression.isEmpty {
+        guard let last = expression.last else {
             if op == "-" { expression = "-" }
             return
         }
-        if expression == "-" { return }
-
-        if let last = expression.last, Self.operators.contains(last) {
-            expression.removeLast()          // 连按运算符：替换
-        } else if expression.last == "." {
-            expression.removeLast()
+        if last == "(" {
+            if op == "-" { expression.append("-") }    // 括号里的负数
+            return
         }
-        guard expression.count < Self.maxExpressionLength else { return }
+        if last == "." { expression.removeLast() }
+
+        if let l = expression.last, Self.operators.contains(l) {
+            let beforeLast = expression.dropLast().last
+            // 「×-」这类：运算符后面跟的负号
+            if l == "-", let b = beforeLast, Self.operators.contains(b) || b == "(" {
+                if b == "(" { return }
+                expression.removeLast(2)
+            } else if expression.count == 1 {
+                return                                 // 只有一个负号
+            } else if (l == "×" || l == "÷") && op == "-" {
+                expression.append("-")                 // 5×-3
+                return
+            } else {
+                expression.removeLast()                // 连按运算符：替换
+            }
+        }
         expression.append(op)
+    }
+
+    func inputParenthesis(open: Bool) {
+        if open {
+            startFreshIfNeeded()
+            guard expression.count < Self.maxExpressionLength else { return }
+            if endsWithValue {
+                if expression.last == "." { expression.removeLast() }
+                expression.append("×")
+            }
+            expression.append("(")
+        } else {
+            if errorMessage != nil { errorMessage = nil }
+            guard !justEvaluated, openParens > 0, endsWithValue else { return }
+            if expression.last == "." { expression.removeLast() }
+            expression.append(")")
+        }
+    }
+
+    func inputPercent() {
+        if errorMessage != nil { errorMessage = nil }
+        if justEvaluated {
+            justEvaluated = false
+            if let r = lastResult { expression = r }
+        }
+        guard let last = expression.last, last.isNumber || last == ")" || last == "." else { return }
+        if last == "." { expression.removeLast() }
+        expression.append("%")
     }
 
     func backspace() {
@@ -106,9 +185,12 @@ final class CalculatorEngine: ObservableObject {
     func equals() {
         guard errorMessage == nil else { return }
         var expr = expression
-        while let last = expr.last, Self.operators.contains(last) || last == "." { expr.removeLast() }
+        while let last = expr.last, Self.operators.contains(last) || last == "." || last == "(" { expr.removeLast() }
+        // 补齐右括号
+        let missing = expr.filter { $0 == "(" }.count - expr.filter { $0 == ")" }.count
+        if missing > 0 { expr += String(repeating: ")", count: missing) }
         // 只有一个数时不记历史
-        guard !expr.isEmpty, expr.dropFirst().contains(where: { Self.operators.contains($0) }) else { return }
+        guard !expr.isEmpty, expr.dropFirst().contains(where: { "+-×÷%()".contains($0) }) else { return }
 
         let value: Decimal
         switch Self.evaluate(expr) {
@@ -119,11 +201,18 @@ final class CalculatorEngine: ObservableObject {
         }
         let result = format(value)
         history.append(HistoryItem(expression: expr, result: result))
-        lastResult = result
         if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
+        lastResult = result
         saveHistory()
         expression = ""
         justEvaluated = true
+    }
+
+    /// 从外部（草稿本、扫描求和等）把一个数填进来
+    func load(number: String) {
+        errorMessage = nil
+        justEvaluated = false
+        expression = number
     }
 
     // MARK: - 历史
@@ -137,8 +226,10 @@ final class CalculatorEngine: ObservableObject {
         }
         if expression == "-" { expression = "" }
         // 正在输入一个数时，用结果替换它
-        if let last = expression.last, !Self.operators.contains(last) {
+        if let last = expression.last, last.isNumber || last == "." {
             expression.removeLast(currentNumber.count)
+        } else if let last = expression.last, last == ")" || last == "%" {
+            expression.append("×")
         }
         guard let last = expression.last else {
             expression = item.result
@@ -149,17 +240,31 @@ final class CalculatorEngine: ObservableObject {
             expression += r
             return
         }
-        // 负数结果接在运算符后面：+ 变 -，- 变 +；乘除没有括号无法表达，忽略
         let magnitude = String(r.dropFirst())
         switch last {
         case "+": expression.removeLast(); expression += "-" + magnitude
         case "-": expression.removeLast(); expression += "+" + magnitude
-        default: break
+        default: expression += r          // ×-5、÷-5、(-5 都合法
         }
+    }
+
+    /// 把整条算式拿回来修改
+    func edit(_ item: HistoryItem) {
+        errorMessage = nil
+        justEvaluated = false
+        expression = item.expression
+    }
+
+    func setNote(_ note: String, for item: HistoryItem) {
+        guard let i = history.firstIndex(where: { $0.id == item.id }) else { return }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        history[i].note = trimmed.isEmpty ? nil : trimmed
+        saveHistory()
     }
 
     func delete(_ item: HistoryItem) {
         history.removeAll { $0.id == item.id }
+        deletedIDs.insert(item.id)
         saveHistory()
     }
 
@@ -167,12 +272,67 @@ final class CalculatorEngine: ObservableObject {
         history.removeAll()
         justEvaluated = false
         lastResult = nil
+        clearedAt = Date()
+        deletedIDs = []
         saveHistory()
     }
 
     private func saveHistory() {
-        if let data = try? JSONEncoder().encode(history) {
-            UserDefaults.standard.set(data, forKey: Self.historyKey)
+        let d = UserDefaults.standard
+        if let data = try? JSONEncoder().encode(history) { d.set(data, forKey: Self.historyKey) }
+        if let data = try? JSONEncoder().encode(deletedIDs) { d.set(data, forKey: Self.deletedKey) }
+        d.set(clearedAt, forKey: Self.clearedKey)
+        pushToCloud()
+    }
+
+    // MARK: - iCloud 同步（Key-Value 存储）
+
+    private struct SyncPayload: Codable {
+        var items: [HistoryItem]
+        var deleted: Set<UUID>
+        var clearedAt: Date?
+    }
+
+    func syncNow() {
+        guard cloudEnabled else { return }
+        NSUbiquitousKeyValueStore.default.synchronize()
+        pullFromCloud()
+    }
+
+    private func pushToCloud() {
+        guard cloudEnabled else { return }
+        // 删除记录只留最近 500 条，避免超出 iCloud KV 的 1MB 限制
+        let payload = SyncPayload(items: history, deleted: Set(deletedIDs.prefix(500)), clearedAt: clearedAt)
+        if let data = try? JSONEncoder().encode(payload) {
+            NSUbiquitousKeyValueStore.default.set(data, forKey: Self.cloudKey)
+        }
+    }
+
+    private func pullFromCloud() {
+        guard cloudEnabled,
+              let data = NSUbiquitousKeyValueStore.default.data(forKey: Self.cloudKey),
+              let remote = try? JSONDecoder().decode(SyncPayload.self, from: data) else { return }
+
+        deletedIDs.formUnion(remote.deleted)
+        if let r = remote.clearedAt, r > (clearedAt ?? .distantPast) { clearedAt = r }
+
+        var byID: [UUID: HistoryItem] = [:]
+        for item in remote.items { byID[item.id] = item }
+        for item in history {
+            // 同一条记录：本地有备注就以本地为准
+            if let other = byID[item.id], item.note == nil, other.note != nil { continue }
+            byID[item.id] = item
+        }
+        let cutoff = clearedAt ?? .distantPast
+        var merged = byID.values.filter {
+            !deletedIDs.contains($0.id) && ($0.date ?? .distantFuture) > cutoff
+        }
+        merged.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        if merged.count > Self.historyLimit { merged.removeFirst(merged.count - Self.historyLimit) }
+
+        if merged != history {
+            history = merged
+            saveHistory()
         }
     }
 
@@ -186,15 +346,18 @@ final class CalculatorEngine: ObservableObject {
         }
     }
 
-    /// 算式末尾正在输入的那个数（含开头的负号）
+    /// 算式末尾正在输入的那个数（含一元负号）
     private var currentNumber: String {
         var s = ""
-        for (i, ch) in expression.enumerated().reversed() {
-            if Self.operators.contains(ch) {
-                if ch == "-" && i == 0 { s.insert(ch, at: s.startIndex) }
-                break
-            }
-            s.insert(ch, at: s.startIndex)
+        let chars = Array(expression)
+        var i = chars.count - 1
+        while i >= 0, chars[i].isNumber || chars[i] == "." {
+            s.insert(chars[i], at: s.startIndex)
+            i -= 1
+        }
+        if i >= 0, chars[i] == "-" {
+            let isUnary = i == 0 || Self.operators.contains(chars[i - 1]) || chars[i - 1] == "("
+            if isUnary { s.insert("-", at: s.startIndex) }
         }
         return s
     }
@@ -206,6 +369,8 @@ final class CalculatorEngine: ObservableObject {
         if rounded.isZero { return "0" }
         return NSDecimalNumber(decimal: rounded).stringValue
     }
+
+    // MARK: - 求值
 
     enum CalcError: Error {
         case divideByZero, overflow, malformed
@@ -219,46 +384,87 @@ final class CalculatorEngine: ObservableObject {
         }
     }
 
-    /// 计算算式
     static func evaluate(_ expr: String) -> Result<Decimal, CalcError> {
-        var numbers: [Decimal] = []
-        var ops: [Character] = []
-        var buf = ""
-        let posix = Locale(identifier: "en_US_POSIX")
+        var p = DecimalParser(chars: Array(expr))
+        do {
+            let (v, _) = try p.expression()
+            // 允许末尾缺右括号
+            while p.peek == ")" { p.i += 1 }
+            guard p.i == p.chars.count else { return .failure(.malformed) }
+            return v.isNaN ? .failure(.overflow) : .success(v)
+        } catch let e as CalcError {
+            return .failure(e)
+        } catch {
+            return .failure(.malformed)
+        }
+    }
 
-        for (i, ch) in expr.enumerated() {
-            if operators.contains(ch) && !(ch == "-" && i == 0) {
-                guard let n = Decimal(string: buf, locale: posix) else { return .failure(.malformed) }
-                numbers.append(n)
-                ops.append(ch)
-                buf = ""
-            } else {
-                buf.append(ch)
-            }
-        }
-        guard let tail = Decimal(string: buf, locale: posix) else { return .failure(.malformed) }
-        numbers.append(tail)
+    /// 递归下降：expr = term (± term)*；term = factor ((×|÷) factor)*；
+    /// factor = -factor | primary %*；primary = 数字 | ( expr )
+    private struct DecimalParser {
+        let chars: [Character]
+        var i = 0
 
-        // 先乘除
-        var terms: [Decimal] = [numbers[0]]
-        var addOps: [Character] = []
-        for (i, op) in ops.enumerated() {
-            let rhs = numbers[i + 1]
-            switch op {
-            case "×": terms[terms.count - 1] *= rhs
-            case "÷":
-                if rhs.isZero { return .failure(.divideByZero) }
-                terms[terms.count - 1] /= rhs
-            default:
-                terms.append(rhs)
-                addOps.append(op)
+        var peek: Character? { i < chars.count ? chars[i] : nil }
+
+        /// 返回值和「是否是单独的百分数」（用于 a ± b% = a × (1 ± b%)）
+        mutating func expression() throws -> (Decimal, Bool) {
+            var (v, pct) = try term()
+            while let c = peek, c == "+" || c == "-" {
+                i += 1
+                let (r, rPct) = try term()
+                let rhs = rPct ? v * r : r
+                v = c == "+" ? v + rhs : v - rhs
+                pct = false
             }
+            return (v, pct)
         }
-        // 再加减
-        var result = terms[0]
-        for (i, op) in addOps.enumerated() {
-            result = op == "+" ? result + terms[i + 1] : result - terms[i + 1]
+
+        mutating func term() throws -> (Decimal, Bool) {
+            var (v, pct) = try factor()
+            while let c = peek, c == "×" || c == "÷" {
+                i += 1
+                let (r, _) = try factor()
+                if c == "÷" {
+                    if r.isZero { throw CalcError.divideByZero }
+                    v /= r
+                } else {
+                    v *= r
+                }
+                pct = false
+            }
+            return (v, pct)
         }
-        return result.isNaN ? .failure(.overflow) : .success(result)
+
+        mutating func factor() throws -> (Decimal, Bool) {
+            if peek == "-" {
+                i += 1
+                let (v, pct) = try factor()
+                return (-v, pct)
+            }
+            var v = try primary()
+            var pct = false
+            while peek == "%" {
+                i += 1
+                v /= 100
+                pct = true
+            }
+            return (v, pct)
+        }
+
+        mutating func primary() throws -> Decimal {
+            if peek == "(" {
+                i += 1
+                let (v, _) = try expression()
+                if peek == ")" { i += 1 }        // 缺右括号时自动补齐
+                return v
+            }
+            let start = i
+            while let c = peek, c.isNumber || c == "." { i += 1 }
+            guard i > start,
+                  let v = Decimal(string: String(chars[start..<i]), locale: Locale(identifier: "en_US_POSIX"))
+            else { throw CalcError.malformed }
+            return v
+        }
     }
 }

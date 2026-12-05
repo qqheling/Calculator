@@ -297,7 +297,7 @@ struct ScientificView: View {
     }
 
     private func press(_ k: String) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        KeyFeedback.tap()
         error = nil
         switch k {
         case "Deg", "Rad":

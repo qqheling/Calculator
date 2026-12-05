@@ -2,28 +2,59 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var engine: CalculatorEngine
-    @Binding var themeID: String
-    @Binding var haptics: Bool
-    @Binding var decimals: Int
-    @Binding var glass: Bool
+    @AppStorage("theme") private var themeID = Theme.mistBlue.id
+    @AppStorage("theme.followSystem") private var followSystem = false
+    @AppStorage("theme.light") private var lightID = Theme.paper.id
+    @AppStorage("theme.dark") private var darkID = Theme.mistBlue.id
+    @AppStorage("glass") private var glass = true
+    @AppStorage("haptics") private var haptics = true
+    @AppStorage("keySound") private var keySound = false
+    @AppStorage("decimals") private var decimals = 8
+    @AppStorage("icloudSync") private var icloudSync = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appTheme) private var currentTheme
     @State private var confirmClear = false
+    @State private var pickingFor: ThemeSlot = .main
+
+    private enum ThemeSlot: String, CaseIterable { case main = "主题", light = "浅色模式", dark = "深色模式" }
 
     private let columns = [GridItem(.adaptive(minimum: 96), spacing: 14)]
+
+    private var selectedID: String {
+        switch pickingFor {
+        case .main: return themeID
+        case .light: return lightID
+        case .dark: return darkID
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("主题") {
+                Section {
+                    Toggle("跟随系统深浅色", isOn: $followSystem.animation())
+                    if followSystem {
+                        Picker("为哪种模式选主题", selection: $pickingFor) {
+                            Text("浅色模式").tag(ThemeSlot.light)
+                            Text("深色模式").tag(ThemeSlot.dark)
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(Theme.all) { theme in
-                            ThemeSwatch(theme: theme, selected: theme.id == themeID)
+                            ThemeSwatch(theme: theme, selected: theme.id == selectedID)
                                 .onTapGesture {
-                                    withAnimation(.easeInOut(duration: 0.2)) { themeID = theme.id }
+                                    withAnimation(.easeInOut(duration: 0.2)) { select(theme) }
                                 }
                         }
                     }
                     .padding(.vertical, 6)
+                } header: {
+                    Text("主题")
+                } footer: {
+                    if followSystem {
+                        Text("系统切换深浅色时自动换主题。当前：浅色用「\(Theme.named(lightID).name)」，深色用「\(Theme.named(darkID).name)」。")
+                    }
                 }
 
                 Section {
@@ -43,13 +74,18 @@ struct SettingsView: View {
                         }
                     }
                     Toggle("按键震动", isOn: $haptics)
+                    Toggle("按键音", isOn: $keySound)
                 } header: {
                     Text("计算")
                 } footer: {
-                    Text("结果按四舍五入保留，例如 6000÷22 保留 8 位得 272.72727273。")
+                    Text("结果按四舍五入保留，例如 6000÷22 保留 8 位得 272.72727273。按键音跟随手机静音开关。")
                 }
 
                 Section {
+                    Toggle("iCloud 同步历史记录", isOn: $icloudSync)
+                        .onChange(of: icloudSync) { on in
+                            if on { engine.syncNow() }
+                        }
                     Button("清空历史记录（\(engine.history.count) 条）", role: .destructive) {
                         confirmClear = true
                     }
@@ -57,7 +93,7 @@ struct SettingsView: View {
                 } header: {
                     Text("历史")
                 } footer: {
-                    Text("点历史记录可把结果接到当前算式里，长按可复制或删除单条。长按 ← 清空当前算式。")
+                    Text("iCloud 同步需要签名时为 App 开启 iCloud（Key-Value 存储）能力，否则开关不起作用。\n点历史记录可把结果接到当前算式里，长按可编辑算式、加备注、复制或删除。长按 ← 清空当前算式。")
                 }
 
                 Section("关于") {
@@ -74,10 +110,19 @@ struct SettingsView: View {
             .confirmationDialog("清空全部历史记录？", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("清空", role: .destructive) { engine.clearHistory() }
             } message: {
-                Text("清空后无法恢复。")
+                Text(icloudSync ? "开启了 iCloud 同步，其他设备上的历史也会被清空，且无法恢复。" : "清空后无法恢复。")
             }
+            .onAppear { pickingFor = followSystem ? .light : .main }
+            .onChange(of: followSystem) { on in pickingFor = on ? .light : .main }
         }
-        .preferredColorScheme(Theme.named(themeID).isDarkDisplay ? .dark : .light)
+    }
+
+    private func select(_ theme: Theme) {
+        switch pickingFor {
+        case .main: themeID = theme.id
+        case .light: lightID = theme.id
+        case .dark: darkID = theme.id
+        }
     }
 
     private var appVersion: String {

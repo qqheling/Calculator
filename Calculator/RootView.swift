@@ -8,13 +8,21 @@ enum AppTab: Hashable {
 struct RootView: View {
     @StateObject private var engine = CalculatorEngine()
     @AppStorage("theme") private var themeID = Theme.mistBlue.id
-    @AppStorage("haptics") private var haptics = true
-    @AppStorage("decimals") private var decimals = 8
-    @AppStorage("glass") private var glass = true
+    @AppStorage("theme.followSystem") private var followSystem = false
+    @AppStorage("theme.light") private var lightID = Theme.paper.id
+    @AppStorage("theme.dark") private var darkID = Theme.mistBlue.id
     @State private var tab: AppTab = .calculator
     @State private var showSettings = false
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
 
-    private var theme: Theme { Theme.named(themeID) }
+    /// 跟随系统时按系统深浅色选主题，否则用固定主题
+    private var theme: Theme {
+        if followSystem {
+            return Theme.named(systemScheme == .dark ? darkID : lightID)
+        }
+        return Theme.named(themeID)
+    }
 
     var body: some View {
         ZStack {
@@ -27,10 +35,15 @@ struct RootView: View {
                 .allowsHitTesting(tab == .home)
         }
         .animation(.easeInOut(duration: 0.18), value: tab)
-        .preferredColorScheme(theme.isDarkDisplay ? .dark : .light)
+        .environment(\.appTheme, theme)
+        // 跟随系统时不强制深浅色，让系统决定；否则按主题设定状态栏颜色
+        .preferredColorScheme(followSystem ? nil : (theme.isDarkDisplay ? .dark : .light))
         .sheet(isPresented: $showSettings) {
-            SettingsView(engine: engine, themeID: $themeID, haptics: $haptics,
-                         decimals: $decimals, glass: $glass)
+            SettingsView(engine: engine)
+                .environment(\.appTheme, theme)
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { engine.syncNow() }
         }
     }
 }
@@ -39,10 +52,9 @@ struct RootView: View {
 struct TopBar: View {
     @Binding var tab: AppTab
     var openSettings: () -> Void
-    @AppStorage("theme") private var themeID = Theme.mistBlue.id
     @AppStorage("glass") private var glass = true
 
-    private var theme: Theme { Theme.named(themeID) }
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         ZStack {

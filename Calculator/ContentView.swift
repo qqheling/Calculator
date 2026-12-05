@@ -1,8 +1,10 @@
 import SwiftUI
 import UIKit
+import AudioToolbox
 
 private enum Key: Hashable {
     case digit(Int), point, clear, backspace, op(Character), equals
+    case openParen, closeParen, percent, history
 
     var isOperator: Bool {
         switch self {
@@ -16,13 +18,15 @@ struct ContentView: View {
     @ObservedObject var engine: CalculatorEngine
     @Binding var tab: AppTab
     var openSettings: () -> Void
-    @AppStorage("theme") private var themeID = Theme.mistBlue.id
     @AppStorage("haptics") private var haptics = true
     @AppStorage("decimals") private var decimals = 8
     @AppStorage("glass") private var glass = true
     @AppStorage("historyExpanded") private var historyExpanded = true
+    @State private var showHistory = false
+    @State private var noteTarget: HistoryItem?
+    @State private var noteText = ""
 
-    private var theme: Theme { Theme.named(themeID) }
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         GeometryReader { geo in
@@ -48,9 +52,19 @@ struct ContentView: View {
             }
         }
         .background(AppBackdrop(theme: theme, glass: glass).ignoresSafeArea())
-        .preferredColorScheme(theme.isDarkDisplay ? .dark : .light)
         .onAppear { engine.decimalPlaces = decimals }
         .onChange(of: decimals) { engine.decimalPlaces = $0 }
+        .sheet(isPresented: $showHistory) {
+            HistoryListView(engine: engine)
+                .environment(.appTheme, theme)
+        }
+        .alert("备注", isPresented: Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } })) {
+            TextField("例如：2 月电费", text: $noteText)
+            Button("保存") { if let t = noteTarget { engine.setNote(noteText, for: t) } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text(noteTarget?.line ?? "")
+        }
     }
 
     // MARK: - 显示区（历史 + 当前算式）
@@ -114,11 +128,19 @@ struct ContentView: View {
     }
 
     private func historyRow(_ item: HistoryItem) -> some View {
-        Text(item.line)
-            .font(.system(size: 30, weight: .regular))
-            .foregroundStyle(theme.displayText)
-            .lineLimit(1)
-            .minimumScaleFactor(0.4)
+        VStack(alignment: .trailing, spacing: 0) {
+            if let note = item.note {
+                Text(note)
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.secondaryText)
+                    .lineLimit(1)
+            }
+            Text(item.line)
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(theme.displayText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+        }
             .contentShape(Rectangle())
             .onTapGesture {
                 engine.use(item)
@@ -131,6 +153,13 @@ struct ContentView: View {
                 Button {
                     UIPasteboard.general.string = item.line
                 } label: { Label("复制整条算式", systemImage: "text.alignright") }
+                Button {
+                    engine.edit(item)
+                } label: { Label("编辑算式", systemImage: "pencil") }
+                Button {
+                    noteText = item.note ?? ""
+                    noteTarget = item
+                } label: { Label(item.note == nil ? "添加备注" : "修改备注", systemImage: "note.text") }
                 Button(role: .destructive) {
                     withAnimation { engine.delete(item) }
                 } label: { Label("删除这条", systemImage: "trash") }
@@ -174,7 +203,8 @@ struct ContentView: View {
         let gap: CGFloat = glass ? 8 : 1
         let pad: CGFloat = glass ? 10 : 0
         let colW = (width - pad * 2 - gap * 3) / 4
-        let rowH = (height - bottomExtension - pad * 2 - gap * 4) / 5
+        // 5 排主键 + 1 排矮一些的功能键（括号、百分号、历史）
+        let rowH = (height - bottomExtension - pad * 2 - gap * 5) / 5.6
 
         let grid = keyGrid(colW: colW, rowH: rowH, gap: gap, ext: bottomExtension)
             .padding(pad)
@@ -195,7 +225,15 @@ struct ContentView: View {
         let wide = colW * 2 + gap
         let tall = rowH * 2 + gap + ext
 
+        let funcH = rowH * 0.6
+
         return VStack(spacing: gap) {
+            HStack(spacing: gap) {
+                key(.openParen, colW, funcH)
+                key(.closeParen, colW, funcH)
+                key(.percent, colW, funcH)
+                key(.history, colW, funcH)
+            }
             HStack(spacing: gap) {
                 key(.clear, colW, rowH)
                 key(.op("÷"), colW, rowH)
@@ -265,6 +303,10 @@ struct ContentView: View {
         case .backspace: Image(systemName: "arrow.left").font(.system(size: 26, weight: .regular))
         case .op(let op): Text(op == "-" ? "−" : String(op)).font(.system(size: 38, weight: .light))
         case .equals: Text("=").font(.system(size: 38, weight: .light))
+        case .openParen: Text("(").font(.system(size: 26, weight: .light))
+        case .closeParen: Text(")").font(.system(size: 26, weight: .light))
+        case .percent: Text("%").font(.system(size: 26, weight: .light))
+        case .history: Image(systemName: "clock.arrow.circlepath").font(.system(size: 20))
         }
     }
 
@@ -277,12 +319,28 @@ struct ContentView: View {
         case .backspace: engine.backspace()
         case .op(let op): engine.inputOperator(op)
         case .equals: engine.equals()
+        case .openParen: engine.inputParenthesis(open: true)
+        case .closeParen: engine.inputParenthesis(open: false)
+        case .percent: engine.inputPercent()
+        case .history: showHistory = true
         }
     }
 
     private func feedback(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
-        guard haptics else { return }
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
+        KeyFeedback.tap(style)
+    }
+}
+
+/// 按键反馈：震动 + 按键音，按设置开关
+enum KeyFeedback {
+    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        let d = UserDefaults.standard
+        if d.object(forKey: "haptics") == nil || d.bool(forKey: "haptics") {
+            UIImpactFeedbackGenerator(style: style).impactOccurred()
+        }
+        if d.bool(forKey: "keySound") {
+            AudioServicesPlaySystemSound(1104)   // 系统键盘「咔嗒」声，静音模式下不响
+        }
     }
 }
 

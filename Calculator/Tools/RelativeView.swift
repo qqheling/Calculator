@@ -221,7 +221,7 @@ struct RelativeView: View {
 
     private func keyButton(_ title: String, sub: String, action: @escaping () -> Void) -> some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            KeyFeedback.tap()
             action()
         } label: {
             VStack(spacing: 2) {

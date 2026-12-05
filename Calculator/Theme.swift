@@ -73,3 +73,16 @@ extension Color {
                   opacity: 1)
     }
 }
+
+// MARK: - 当前主题（由 RootView 按设置和系统深浅色算好后注入）
+
+private struct AppThemeKey: EnvironmentKey {
+    static let defaultValue = Theme.mistBlue
+}
+
+extension EnvironmentValues {
+    var appTheme: Theme {
+        get { self[AppThemeKey.self] }
+        set { self[AppThemeKey.self] = newValue }
+    }
+}

@@ -62,11 +62,10 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
 struct HomeView: View {
     @Binding var tab: AppTab
     var openSettings: () -> Void
-    @AppStorage("theme") private var themeID = Theme.mistBlue.id
     @AppStorage("glass") private var glass = true
     @State private var path = NavigationPath()
 
-    private var theme: Theme { Theme.named(themeID) }
+    @Environment(\.appTheme) private var theme
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
