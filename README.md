@@ -21,9 +21,19 @@ SwiftUI 写的 iOS 计算器，在 Windows 上开发，由 GitHub Actions 编译
 - 快捷指令 / Siri：「用荷凌计算器扫描求和」等
 - 链接：`helingcalc://calc`、`helingcalc://tool/<工具名>`（如 `tool/scratch`）
 
-## 拿到 IPA
-- 推送到 `main` 后，在 Actions → 最新一次 **Build IPA** → Artifacts 下载 `Calculator-unsigned-ipa`
-- 或者打一个 `v*` 标签，IPA 会附在对应的 Release 上
+## 下载
+到 [Releases](https://github.com/qqheling/Calculator/releases/latest) 下载 `Calculator-unsigned.ipa`，用自己的证书签名后安装（见下方「签名须知」）。
+
+每次推送到 `main` 都会自动编译，最新构建也可以在 Actions → **Build IPA** → Artifacts 里下载。打 `v*` 标签会自动发布 Release。
+
+## 自己编译
+不需要 Mac：fork 本仓库后，GitHub Actions 会用 macOS runner 自动编译。在 Mac 上可以：
+```sh
+brew install xcodegen
+swift scripts/flatten-icon.swift assets/AppIcon-source.png Calculator/Assets.xcassets/AppIcon.appiconset/icon.png
+xcodegen generate
+open Calculator.xcodeproj
+```
 
 ## 签名须知
 IPA 里有两个需要签名的部分：
@@ -43,3 +53,6 @@ IPA 里有两个需要签名的部分：
 - `assets/AppIcon-source.png`：App 图标原图；`scripts/flatten-icon.swift` 压平透明通道
 - `design/icons/`：图标设计稿
 - 节假日数据来自开源项目 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，汇率来自 [ExchangeRate-API](https://www.exchangerate-api.com)
+
+## 开源协议
+[MIT](LICENSE)。App 图标与 `design/icons/` 中的图标设计同样按 MIT 协议提供。
