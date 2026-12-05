@@ -11,6 +11,7 @@ SwiftUI 写的 iOS 计算器，在 Windows 上开发，由 GitHub Actions 编译
 - 6 套主题：雾蓝、暗夜、樱粉、薄荷、纸白、深海
 - 设置：保留小数位数（默认 8 位，四舍五入）、按键震动、清空历史
 - 用 `Decimal` 计算，避免 `0.1+0.2` 的浮点误差
+- 首页工具：科学、分数、货币（在线汇率）、单位转换、进制、亲戚称呼、万能公式、大写金额、BMI、房贷、个税、理财、小费、日期
 
 ## 拿到 IPA
 - 推送到 `main` 后，在 Actions → 最新一次 **Build IPA** → Artifacts 下载 `Calculator-unsigned-ipa`
