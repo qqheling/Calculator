@@ -78,7 +78,12 @@ struct RootView: View {
                 .environment(\.appTheme, theme)
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { engine.syncNow() }
+            guard phase == .active else { return }
+            engine.syncNow()
+            // 控制中心按钮 / 快捷指令打开 App 时要去的页面
+            if let route = WidgetBridge.takePendingRoute(), let url = URL(string: route) {
+                router.handle(url)
+            }
         }
         .onOpenURL { router.handle($0) }
         .environmentObject(router)

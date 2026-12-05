@@ -292,34 +292,48 @@ struct SizeChartView: View {
         let note: String
     }
 
-    private static let charts: [Chart] = [
-        Chart(id: "mshoe", name: "男鞋", headers: ["脚长 cm", "中国", "欧码", "美码", "英码"], rows: [
+    private static let mshoeRows: [[String]] = [
             ["24.0", "38", "38", "6", "5.5"], ["24.5", "39", "39", "6.5", "6"], ["25.0", "40", "40", "7", "6.5"],
             ["25.5", "41", "41", "8", "7.5"], ["26.0", "42", "42", "8.5", "8"], ["26.5", "43", "43", "9.5", "9"],
             ["27.0", "44", "44", "10", "9.5"], ["27.5", "45", "45", "11", "10.5"], ["28.0", "46", "46", "12", "11.5"],
-        ], note: "不同品牌楦型差异较大，建议以品牌官方尺码表为准。"),
-        Chart(id: "wshoe", name: "女鞋", headers: ["脚长 cm", "中国", "欧码", "美码", "英码"], rows: [
+    ]
+    private static let wshoeRows: [[String]] = [
             ["22.0", "34", "35", "4.5", "2.5"], ["22.5", "35", "35.5", "5", "3"], ["23.0", "36", "36.5", "5.5", "3.5"],
             ["23.5", "37", "37.5", "6.5", "4.5"], ["24.0", "38", "38.5", "7", "5"], ["24.5", "39", "39", "7.5", "5.5"],
             ["25.0", "40", "40", "8.5", "6.5"], ["25.5", "41", "41", "9", "7"],
-        ], note: "不同品牌楦型差异较大，建议以品牌官方尺码表为准。"),
-        Chart(id: "mtop", name: "男装上衣", headers: ["国际", "中国号型", "胸围 cm", "欧码", "美码"], rows: [
+    ]
+    private static let mtopRows: [[String]] = [
             ["S", "165/84A", "84–88", "44", "34"], ["M", "170/88A", "88–92", "46", "36"],
             ["L", "175/92A", "92–96", "48", "38"], ["XL", "180/96A", "96–100", "50", "40"],
             ["XXL", "185/100A", "100–104", "52", "42"], ["XXXL", "190/104A", "104–108", "54", "44"],
-        ], note: "号型「170/88A」：170 是身高，88 是胸围，A 是正常体型。"),
-        Chart(id: "wtop", name: "女装上衣", headers: ["国际", "中国号型", "胸围 cm", "欧码", "美码"], rows: [
+    ]
+    private static let wtopRows: [[String]] = [
             ["XS", "155/80A", "78–81", "34", "2"], ["S", "160/84A", "82–85", "36", "4"],
             ["M", "165/88A", "86–89", "38", "6"], ["L", "170/92A", "90–93", "40", "8"],
             ["XL", "175/96A", "94–97", "42", "10"], ["XXL", "180/100A", "98–102", "44", "12"],
-        ], note: "号型「165/88A」：165 是身高，88 是胸围，A 是正常体型。"),
-        Chart(id: "waist", name: "裤子腰围", headers: ["裤码", "腰围 英寸", "腰围 cm", "市尺"], rows:
-            (26...38).filter { $0 % 2 == 0 || $0 < 34 }.map { n in
-                [String(n), String(n), Fmt.num(Double(n) * 2.54, 1), Fmt.num(Double(n) * 2.54 / 33.333, 2) + " 尺"]
-            },
-            note: "裤码通常就是腰围英寸数；1 市尺 ≈ 33.3 cm。"),
     ]
+    private static func waistRows() -> [[String]] {
+        var rows: [[String]] = []
+        for n in 26...38 where n % 2 == 0 || n < 34 {
+            let cm: Double = Double(n) * 2.54
+            rows.append([String(n), String(n), Fmt.num(cm, 1), Fmt.num(cm / 33.333, 2) + " 尺"])
+        }
+        return rows
+    }
+    private static let shoeHeaders = ["脚长 cm", "中国", "欧码", "美码", "英码"]
+    private static let topHeaders = ["国际", "中国号型", "胸围 cm", "欧码", "美码"]
+    private static let shoeNote = "不同品牌楦型差异较大，建议以品牌官方尺码表为准。"
 
+    private static let charts: [Chart] = [
+        Chart(id: "mshoe", name: "男鞋", headers: shoeHeaders, rows: mshoeRows, note: shoeNote),
+        Chart(id: "wshoe", name: "女鞋", headers: shoeHeaders, rows: wshoeRows, note: shoeNote),
+        Chart(id: "mtop", name: "男装上衣", headers: topHeaders, rows: mtopRows,
+              note: "号型「170/88A」：170 是身高，88 是胸围，A 是正常体型。"),
+        Chart(id: "wtop", name: "女装上衣", headers: topHeaders, rows: wtopRows,
+              note: "号型「165/88A」：165 是身高，88 是胸围，A 是正常体型。"),
+        Chart(id: "waist", name: "裤子腰围", headers: ["裤码", "腰围 英寸", "腰围 cm", "市尺"], rows: waistRows(),
+              note: "裤码通常就是腰围英寸数；1 市尺 ≈ 33.3 cm。"),
+    ]
     @State private var chartID = "mshoe"
 
     var body: some View {

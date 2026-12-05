@@ -3,28 +3,43 @@
 SwiftUI 写的 iOS 计算器，在 Windows 上开发，由 GitHub Actions 编译成**未签名 IPA**，再自行签名安装。
 
 ## 功能
-- 算式输入，先乘除后加减（`1+2×3=7`），输入时实时预览结果
-- 历史记录：自动保存；点一条把结果接到当前算式，长按复制或删除；左下角 ⌄ 收起/展开
-- 按 `=` 后直接按运算符，接着上一个结果算
-- `c` 清空当前算式，`←` 退格（长按清空）
-- 液态玻璃效果（iOS 26+ 系统 Liquid Glass，可在设置里关闭）
-- 6 套主题：雾蓝、暗夜、樱粉、薄荷、纸白、深海
-- 设置：保留小数位数（默认 8 位，四舍五入）、按键震动、清空历史
-- 用 `Decimal` 计算，避免 `0.1+0.2` 的浮点误差
-- 首页工具：科学、分数、货币（在线汇率）、单位转换、进制、亲戚称呼、万能公式、大写金额、BMI、房贷、个税、理财、小费、日期
+**计算页**
+- 算式输入，先乘除后加减，支持括号和百分号（`200+10%` = 220），输入时实时预览结果
+- 历史记录：自动保存，可搜索、加备注、编辑算式；点一条把结果接到当前算式
+- 6 套主题，可跟随系统深浅色自动切换；液态玻璃效果（iOS 26+）
+- 按键震动、按键音；iCloud 同步历史（需签名时开启 iCloud 能力）
+
+**首页工具**
+- 标准、科学、草稿本（逐行计算、变量、合计）、扫描求和（拍照识别小票数字）
+- 分数、货币（在线汇率）、单位转换、进制、亲戚称呼、万能公式、大写金额
+- BMI、房贷（商贷/公积金/组合贷、提前还款）、个税（五险一金比例、年终奖）、理财、小费
+- 日期（法定节假日与调休、农历、倒数日）、时间计算（时长加减、时区）、AA 分账、折扣叠加、尺码对照、随机抽签
+
+**系统集成**
+- 桌面 / 锁屏小组件：最近结果，中号带草稿本、扫描求和、汇率入口
+- 控制中心按钮（iOS 18+）：打开计算器、扫描求和
+- 快捷指令 / Siri：「用荷凌计算器扫描求和」等
+- 链接：`helingcalc://calc`、`helingcalc://tool/<工具名>`（如 `tool/scratch`）
 
 ## 拿到 IPA
 - 推送到 `main` 后，在 Actions → 最新一次 **Build IPA** → Artifacts 下载 `Calculator-unsigned-ipa`
-- 或者打一个 `v*` 标签（如 `v1.1`），IPA 会附在对应的 Release 上
+- 或者打一个 `v*` 标签，IPA 会附在对应的 Release 上
 
-下载后用自己的开发者证书签名，Bundle ID 默认是 `com.cjh.calculator`，可在签名时改掉。
+## 签名须知
+IPA 里有两个需要签名的部分：
+| 部分 | Bundle ID（可整体换前缀） |
+|---|---|
+| App | `com.cjh.calculator` |
+| 小组件扩展 | `com.cjh.calculator.widget` |
+
+- 小组件显示「最近结果」需要两者都开启 **App Group** `group.com.cjh.calculator`；没开也能用，只是显示默认内容
+- iCloud 同步历史需要 App 开启 **iCloud（Key-Value 存储）**
 
 ## 结构
-- `Calculator/CalculatorEngine.swift`：算式解析、计算、历史记录
-- `Calculator/ContentView.swift`：主界面
-- `Calculator/Theme.swift`：主题配色
-- `Calculator/SettingsView.swift`：设置页
+- `Calculator/`：App 源码（`Tools/` 下是首页各工具）
+- `Widget/`：小组件和控制中心按钮
+- `Shared/`：App 与小组件共用（数据桥、快捷指令 Intent）
 - `project.yml`：XcodeGen 配置（CI 里生成 `.xcodeproj`）
-- `assets/AppIcon-source.png`：App 图标原图（CI 里压平透明通道后使用）
-- `scripts/flatten-icon.swift`：压平图标的脚本
-
+- `assets/AppIcon-source.png`：App 图标原图；`scripts/flatten-icon.swift` 压平透明通道
+- `design/icons/`：图标设计稿
+- 节假日数据来自开源项目 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，汇率来自 [ExchangeRate-API](https://www.exchangerate-api.com)

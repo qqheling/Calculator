@@ -204,6 +204,7 @@ final class CalculatorEngine: ObservableObject {
         if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
         lastResult = result
         saveHistory()
+        WidgetBridge.saveLast(expression: expr, result: result)
         expression = ""
         justEvaluated = true
     }
