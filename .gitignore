@@ -1,0 +1,7 @@
+*.xcodeproj/
+Calculator/Info.plist
+Calculator/Assets.xcassets/AppIcon.appiconset/icon.png
+build/
+DerivedData/
+.DS_Store
+xcuserdata/
