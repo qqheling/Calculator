@@ -405,8 +405,12 @@ struct Fraction: Equatable {
 struct FractionView: View {
     private enum Op: String, CaseIterable { case add = "+", sub = "−", mul = "×", div = "÷" }
 
-    @State private var aWhole = "", aNum = "1", aDen = "2"
-    @State private var bWhole = "", bNum = "1", bDen = "3"
+    @State private var aWhole = ""
+    @State private var aNum = "1"
+    @State private var aDen = "2"
+    @State private var bWhole = ""
+    @State private var bNum = "1"
+    @State private var bDen = "3"
     @State private var op: Op = .add
 
     private func parse(_ w: String, _ n: String, _ d: String) -> Fraction? {
