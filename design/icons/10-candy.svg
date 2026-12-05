@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><pattern id="st" width="200" height="200" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+               <rect width="50" height="200" fill="#FFDCE5"/><rect x="50" width="50" height="200" fill="#FFF3CF"/>
+               <rect x="100" width="50" height="200" fill="#D3F5E8"/><rect x="150" width="50" height="200" fill="#DCEAFF"/></pattern><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="26" flood-color="#9AA6C8" flood-opacity="0.35"/></filter></defs><rect width="1024" height="1024" fill="url(#st)"/>
+       <g filter="url(#sh)"><circle cx="512" cy="512" r="300" fill="#FFFFFF"/></g>
+       <rect x="356" y="397" width="112" height="30" rx="15" fill="#FF8FAB"/><rect x="397" y="356" width="30" height="112" rx="15" fill="#FF8FAB"/>
+       <rect x="556" y="397" width="112" height="30" rx="15" fill="#5CC79A"/>
+       <g transform="rotate(45 412 612)"><rect x="356" y="597" width="112" height="30" rx="15" fill="#6F9FEF"/><rect x="397" y="556" width="30" height="112" rx="15" fill="#6F9FEF"/></g>
+       <rect x="556" y="597" width="112" height="30" rx="15" fill="#F2B04E"/><circle cx="612" cy="573.92" r="19.8" fill="#F2B04E"/><circle cx="612" cy="650.08" r="19.8" fill="#F2B04E"/></svg>

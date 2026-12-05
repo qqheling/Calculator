@@ -24,7 +24,6 @@ SwiftUI 写的 iOS 计算器，在 Windows 上开发，由 GitHub Actions 编译
 - `Calculator/Theme.swift`：主题配色
 - `Calculator/SettingsView.swift`：设置页
 - `project.yml`：XcodeGen 配置（CI 里生成 `.xcodeproj`）
-- `scripts/make-icon.swift`：CI 里生成 App 图标
+- `assets/AppIcon-source.png`：App 图标原图（CI 里压平透明通道后使用）
+- `scripts/flatten-icon.swift`：压平图标的脚本
 
-## 第三方素材
-App 图标基于 [Lucide](https://lucide.dev) 的 `calculator` 图标，ISC 许可证，原文件与许可证见 `third_party/lucide/`。

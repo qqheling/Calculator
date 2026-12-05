@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF9EF"/><stop offset="1" stop-color="#FFE2B6"/></linearGradient><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#D99A50" flood-opacity="0.3"/></filter></defs><rect width="1024" height="1024" fill="url(#bg)"/>
+       <g filter="url(#sh)" transform="rotate(12 512 512)">
+         <rect x="400" y="190" width="440" height="560" rx="110" fill="#BEEBD6"/>
+       </g>
+       <g transform="rotate(12 512 512)"><rect x="736" y="290" width="72" height="20" rx="10" fill="#FFFFFF"/><rect x="762" y="264" width="20" height="72" rx="10" fill="#FFFFFF"/></g>
+       <g filter="url(#sh)" transform="rotate(-8 512 512)">
+         <rect x="250" y="270" width="440" height="560" rx="110" fill="#FFFFFF"/>
+       </g>
+       <g transform="rotate(-8 512 512)"><rect x="365" y="525" width="210" height="50" rx="25" fill="#F2A65A"/><circle cx="470" cy="478.6" r="33" fill="#F2A65A"/><circle cx="470" cy="621.4" r="33" fill="#F2A65A"/></g></svg>

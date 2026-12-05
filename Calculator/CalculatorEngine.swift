@@ -26,7 +26,10 @@ final class CalculatorEngine: ObservableObject {
         didSet { objectWillChange.send() }
     }
 
-    private var justEvaluated = false
+    /// 刚按过 =：结果显示在历史最后一行，当前行留空
+    @Published private(set) var justEvaluated = false
+    /// 上一次 = 的结果，按 = 后直接按运算符时接着算
+    private var lastResult: String?
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.historyKey),
@@ -40,7 +43,7 @@ final class CalculatorEngine: ObservableObject {
         guard errorMessage == nil,
               expression.dropFirst().contains(where: { Self.operators.contains($0) }),
               let last = expression.last, !Self.operators.contains(last),
-              let v = Self.evaluate(expression) else { return nil }
+              case .success(let v) = Self.evaluate(expression) else { return nil }
         return format(v)
     }
 
@@ -70,7 +73,7 @@ final class CalculatorEngine: ObservableObject {
         if justEvaluated {
             // 按 = 后直接按运算符：接着上一个结果算
             justEvaluated = false
-            if let last = history.last { expression = last.result }
+            if let r = lastResult { expression = r }
         }
 
         if expression.isEmpty {
@@ -89,7 +92,7 @@ final class CalculatorEngine: ObservableObject {
     }
 
     func backspace() {
-        if errorMessage != nil { errorMessage = nil; return }
+        errorMessage = nil
         justEvaluated = false
         if !expression.isEmpty { expression.removeLast() }
     }
@@ -107,11 +110,16 @@ final class CalculatorEngine: ObservableObject {
         // 只有一个数时不记历史
         guard !expr.isEmpty, expr.dropFirst().contains(where: { Self.operators.contains($0) }) else { return }
 
-        guard let value = Self.evaluate(expr) else {
-            errorMessage = "不能除以 0"
+        let value: Decimal
+        switch Self.evaluate(expr) {
+        case .success(let v): value = v
+        case .failure(let e):
+            errorMessage = e.message
             return
         }
-        history.append(HistoryItem(expression: expr, result: format(value)))
+        let result = format(value)
+        history.append(HistoryItem(expression: expr, result: result))
+        lastResult = result
         if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
         saveHistory()
         expression = ""
@@ -158,6 +166,7 @@ final class CalculatorEngine: ObservableObject {
     func clearHistory() {
         history.removeAll()
         justEvaluated = false
+        lastResult = nil
         saveHistory()
     }
 
@@ -198,8 +207,20 @@ final class CalculatorEngine: ObservableObject {
         return NSDecimalNumber(decimal: rounded).stringValue
     }
 
-    /// 计算算式，除以 0 或格式错误返回 nil
-    static func evaluate(_ expr: String) -> Decimal? {
+    enum CalcError: Error {
+        case divideByZero, overflow, malformed
+
+        var message: String {
+            switch self {
+            case .divideByZero: return "不能除以 0"
+            case .overflow: return "数值太大，无法计算"
+            case .malformed: return "算式有误"
+            }
+        }
+    }
+
+    /// 计算算式
+    static func evaluate(_ expr: String) -> Result<Decimal, CalcError> {
         var numbers: [Decimal] = []
         var ops: [Character] = []
         var buf = ""
@@ -207,7 +228,7 @@ final class CalculatorEngine: ObservableObject {
 
         for (i, ch) in expr.enumerated() {
             if operators.contains(ch) && !(ch == "-" && i == 0) {
-                guard let n = Decimal(string: buf, locale: posix) else { return nil }
+                guard let n = Decimal(string: buf, locale: posix) else { return .failure(.malformed) }
                 numbers.append(n)
                 ops.append(ch)
                 buf = ""
@@ -215,7 +236,7 @@ final class CalculatorEngine: ObservableObject {
                 buf.append(ch)
             }
         }
-        guard let tail = Decimal(string: buf, locale: posix) else { return nil }
+        guard let tail = Decimal(string: buf, locale: posix) else { return .failure(.malformed) }
         numbers.append(tail)
 
         // 先乘除
@@ -226,7 +247,7 @@ final class CalculatorEngine: ObservableObject {
             switch op {
             case "×": terms[terms.count - 1] *= rhs
             case "÷":
-                if rhs.isZero { return nil }
+                if rhs.isZero { return .failure(.divideByZero) }
                 terms[terms.count - 1] /= rhs
             default:
                 terms.append(rhs)
@@ -238,6 +259,6 @@ final class CalculatorEngine: ObservableObject {
         for (i, op) in addOps.enumerated() {
             result = op == "+" ? result + terms[i + 1] : result - terms[i + 1]
         }
-        return result
+        return result.isNaN ? .failure(.overflow) : .success(result)
     }
 }

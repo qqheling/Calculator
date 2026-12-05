@@ -79,10 +79,7 @@ struct ContentView: View {
                 .frame(width: w, height: h)
             }
         } else {
-            VStack(spacing: 0) {
-                theme.displayBackground
-                theme.divider
-            }
+            theme.displayBackground
         }
     }
 
@@ -177,18 +174,19 @@ struct ContentView: View {
 
     @ViewBuilder
     private var currentLine: some View {
-        if let error = engine.errorMessage {
-            Text(error)
-                .font(.system(size: 30))
-                .foregroundStyle(theme.secondaryText)
-        } else if !engine.expression.isEmpty || engine.history.isEmpty {
+        // 刚按过 = 时结果已在历史最后一行，当前行留空
+        if !engine.justEvaluated || engine.errorMessage != nil {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(engine.expression.isEmpty ? "0" : engine.expression)
                     .font(.system(size: 38, weight: .medium))
                     .foregroundStyle(theme.displayText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.35)
-                if let preview = engine.preview {
+                if let error = engine.errorMessage {
+                    Text(error)
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color(hex: 0xE5484D))
+                } else if let preview = engine.preview {
                     Text("=" + preview)
                         .font(.system(size: 22))
                         .foregroundStyle(theme.secondaryText)
@@ -215,6 +213,7 @@ struct ContentView: View {
 
         let grid = keyGrid(colW: colW, rowH: rowH, gap: gap, ext: bottomExtension)
             .padding(pad)
+            .background(glass ? Color.clear : theme.divider)
 
         if glass {
             if #available(iOS 26, *) {

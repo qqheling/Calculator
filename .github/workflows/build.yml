@@ -28,7 +28,7 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate app icon
-        run: swift scripts/make-icon.swift Calculator/Assets.xcassets/AppIcon.appiconset/icon.png
+        run: swift scripts/flatten-icon.swift assets/AppIcon-source.png Calculator/Assets.xcassets/AppIcon.appiconset/icon.png
 
       - name: Generate Xcode project
         run: xcodegen generate

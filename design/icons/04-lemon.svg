@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFCE6"/><stop offset="1" stop-color="#FFEE9E"/></linearGradient><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#E0B000" flood-opacity="0.3"/></filter></defs><rect width="1024" height="1024" fill="url(#bg)"/>
+       <g filter="url(#sh)"><circle cx="512" cy="512" r="340" fill="#FFDC5C"/></g>
+       <circle cx="512" cy="512" r="300" fill="#FFF6C7"/>
+       <rect x="212" y="500" width="600" height="24" rx="12" fill="#FFDC5C"/><rect x="500" y="212" width="24" height="600" rx="12" fill="#FFDC5C"/>
+       <circle cx="512" cy="512" r="34" fill="#FFDC5C"/>
+       <rect x="318" y="358" width="108" height="28" rx="14" fill="#F2B400"/><rect x="358" y="318" width="28" height="108" rx="14" fill="#F2B400"/>
+       <rect x="598" y="358" width="108" height="28" rx="14" fill="#F2B400"/>
+       <g transform="rotate(45 372 652)"><rect x="318" y="638" width="108" height="28" rx="14" fill="#F2B400"/><rect x="358" y="598" width="28" height="108" rx="14" fill="#F2B400"/></g>
+       <rect x="598" y="638" width="108" height="28" rx="14" fill="#F2B400"/><circle cx="652" cy="615.28" r="18.48" fill="#F2B400"/><circle cx="652" cy="688.72" r="18.48" fill="#F2B400"/>
+       <circle cx="196" cy="180" r="26" fill="#FFFFFF" opacity="0.9"/>
+       <circle cx="860" cy="860" r="34" fill="#FFFFFF" opacity="0.8"/>
+       <circle cx="900" cy="770" r="14" fill="#FFFFFF" opacity="0.8"/></svg>

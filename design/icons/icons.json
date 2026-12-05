@@ -1,0 +1,92 @@
+[
+  {
+    "id": "01-mint-soda",
+    "name": "薄荷苏打",
+    "colors": [
+      "#E3FBF1",
+      "#9FE3C6",
+      "#FF9E9E"
+    ]
+  },
+  {
+    "id": "02-sakura",
+    "name": "樱花",
+    "colors": [
+      "#FFF0F4",
+      "#FFC9D9",
+      "#FF7FA3"
+    ]
+  },
+  {
+    "id": "03-sky-cloud",
+    "name": "晴空云朵",
+    "colors": [
+      "#DFF3FF",
+      "#A9D8F5",
+      "#7CC0EA"
+    ]
+  },
+  {
+    "id": "04-lemon",
+    "name": "柠檬气泡",
+    "colors": [
+      "#FFFBE0",
+      "#FFE36E",
+      "#F2B400"
+    ]
+  },
+  {
+    "id": "05-lavender",
+    "name": "薰衣草",
+    "colors": [
+      "#F1EBFF",
+      "#D4C6FF",
+      "#9B86E8"
+    ]
+  },
+  {
+    "id": "06-peach",
+    "name": "蜜桃乌龙",
+    "colors": [
+      "#FFEDE3",
+      "#FFC6A8",
+      "#FF8A65"
+    ]
+  },
+  {
+    "id": "07-matcha",
+    "name": "抹茶拿铁",
+    "colors": [
+      "#F7F3E3",
+      "#A8C686",
+      "#6E9A4A"
+    ]
+  },
+  {
+    "id": "08-sea-salt",
+    "name": "海盐汽水",
+    "colors": [
+      "#F5FDFF",
+      "#C4EEF2",
+      "#4FC3CF"
+    ]
+  },
+  {
+    "id": "09-cream-cards",
+    "name": "奶油卡片",
+    "colors": [
+      "#FFF8EC",
+      "#FFE3B8",
+      "#F2A65A"
+    ]
+  },
+  {
+    "id": "10-candy",
+    "name": "糖果条纹",
+    "colors": [
+      "#FFD6E0",
+      "#CFF5E7",
+      "#D6E8FF"
+    ]
+  }
+]

@@ -62,13 +62,6 @@ struct SettingsView: View {
 
                 Section("关于") {
                     LabeledContent("版本", value: appVersion)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("App 图标")
-                        Text("基于 Lucide 图标库的 calculator 图标（ISC 许可证），© Lucide Icons and Contributors。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
                 }
             }
             .navigationTitle("设置")
