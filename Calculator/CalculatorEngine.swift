@@ -1,260 +1,243 @@
 import Foundation
 
-enum Operation: Hashable {
-    case add, subtract, multiply, divide
+/// 一条历史记录，如 "6000÷22" = "272.72727273"
+struct HistoryItem: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var expression: String
+    var result: String
 
-    var isHighPrecedence: Bool { self == .multiply || self == .divide }
-
-    func apply(_ lhs: Decimal, _ rhs: Decimal) -> Decimal? {
-        switch self {
-        case .add: return lhs + rhs
-        case .subtract: return lhs - rhs
-        case .multiply: return lhs * rhs
-        case .divide: return rhs == 0 ? nil : lhs / rhs
-        }
-    }
+    var line: String { "\(expression)=\(result)" }
 }
 
-/// 计算器状态机：支持先乘除后加减、连按等号重复上一步、AC/C、±、%、退格。
+/// 算式型计算器：输入整条算式，按 = 后写入历史；先乘除后加减。
 final class CalculatorEngine: ObservableObject {
-    @Published private(set) var display = "0"
-    /// 当前高亮的运算符（刚按下、还没输入下一个数）
-    @Published private(set) var activeOperation: Operation?
+    static let operators: Set<Character> = ["+", "-", "×", "÷"]
+    private static let maxDigitsPerNumber = 15
+    private static let maxExpressionLength = 120
+    private static let historyKey = "history.v1"
+    private static let historyLimit = 300
 
-    private static let maxDigits = 9
+    @Published private(set) var expression = ""
+    @Published private(set) var errorMessage: String?
+    @Published private(set) var history: [HistoryItem] = []
 
-    private var entry = "0"            // 正在输入的原始字符串
-    private var isTyping = false
-    private var hasError = false
-    private var pendingLow: (Decimal, Operation)?   // + −
-    private var pendingHigh: (Decimal, Operation)?  // × ÷
-    private var lastOperation: (Operation, Decimal)? // 用于连按 =
-
-    var clearLabel: String { (isTyping && entry != "0") || hasError ? "C" : "AC" }
-
-    private var currentValue: Decimal {
-        Decimal(string: entry, locale: Locale(identifier: "en_US_POSIX")) ?? 0
+    /// 小数位数（结果四舍五入），由设置页控制
+    var decimalPlaces = 8 {
+        didSet { objectWillChange.send() }
     }
 
-    // MARK: - 输入
+    private var justEvaluated = false
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.historyKey),
+           let saved = try? JSONDecoder().decode([HistoryItem].self, from: data) {
+            history = saved
+        }
+    }
+
+    /// 输入过程中的实时结果预览（算式里有运算符时才显示）
+    var preview: String? {
+        guard errorMessage == nil,
+              expression.dropFirst().contains(where: { Self.operators.contains($0) }),
+              let last = expression.last, !Self.operators.contains(last),
+              let v = Self.evaluate(expression) else { return nil }
+        return format(v)
+    }
+
+    // MARK: - 按键
 
     func inputDigit(_ d: Int) {
-        if hasError { allClear() }
-        if !isTyping {
-            entry = "0"
-            isTyping = true
+        startFreshIfNeeded()
+        let number = currentNumber
+        let digits = number.filter(\.isNumber).count
+        guard digits < Self.maxDigitsPerNumber, expression.count < Self.maxExpressionLength else { return }
+        if number == "0" || number == "-0" {
+            expression.removeLast()          // 去掉无意义的前导 0
         }
-        let digitCount = entry.filter(\.isNumber).count
-        guard digitCount < Self.maxDigits else { return }
-        if entry == "0" { entry = "\(d)" }
-        else if entry == "-0" { entry = "-\(d)" }
-        else { entry += "\(d)" }
-        activeOperation = nil
-        refresh()
+        expression.append(Character("\(d)"))
     }
 
     func inputDecimalPoint() {
-        if hasError { allClear() }
-        if !isTyping {
-            entry = "0"
-            isTyping = true
+        startFreshIfNeeded()
+        let number = currentNumber
+        guard !number.contains("."), expression.count < Self.maxExpressionLength else { return }
+        if number.isEmpty || number == "-" { expression += "0" }
+        expression += "."
+    }
+
+    func inputOperator(_ op: Character) {
+        if errorMessage != nil { errorMessage = nil }
+        if justEvaluated {
+            // 按 = 后直接按运算符：接着上一个结果算
+            justEvaluated = false
+            if let last = history.last { expression = last.result }
         }
-        if !entry.contains(".") { entry += "." }
-        activeOperation = nil
-        refresh()
+
+        if expression.isEmpty {
+            if op == "-" { expression = "-" }
+            return
+        }
+        if expression == "-" { return }
+
+        if let last = expression.last, Self.operators.contains(last) {
+            expression.removeLast()          // 连按运算符：替换
+        } else if expression.last == "." {
+            expression.removeLast()
+        }
+        guard expression.count < Self.maxExpressionLength else { return }
+        expression.append(op)
     }
 
     func backspace() {
-        guard isTyping, !hasError else { return }
-        entry.removeLast()
-        if entry.isEmpty || entry == "-" { entry = "0" }
-        refresh()
-    }
-
-    func toggleSign() {
-        if hasError { return }
-        if !isTyping {
-            // 对结果取反，变成可继续编辑的输入
-            entry = Self.plainString(currentValueFromDisplay())
-            isTyping = true
-        }
-        if entry.hasPrefix("-") { entry.removeFirst() } else { entry = "-" + entry }
-        activeOperation = nil
-        refresh()
-    }
-
-    func percent() {
-        if hasError { return }
-        let v = isTyping ? currentValue : currentValueFromDisplay()
-        let result: Decimal
-        if let low = pendingLow, pendingHigh == nil {
-            result = low.0 * v / 100      // 200 + 10% → 20
-        } else {
-            result = v / 100
-        }
-        show(result)
+        if errorMessage != nil { errorMessage = nil; return }
+        justEvaluated = false
+        if !expression.isEmpty { expression.removeLast() }
     }
 
     func clear() {
-        if clearLabel == "C" && !hasError {
-            entry = "0"
-            refresh()
-            // 保留运算符，恢复高亮
-            activeOperation = pendingHigh?.1 ?? pendingLow?.1
-        } else {
-            allClear()
-        }
-    }
-
-    func allClear() {
-        entry = "0"
-        isTyping = false
-        hasError = false
-        pendingLow = nil
-        pendingHigh = nil
-        lastOperation = nil
-        activeOperation = nil
-        refresh()
-    }
-
-    // MARK: - 运算
-
-    func setOperation(_ op: Operation) {
-        if hasError { return }
-        var value: Decimal
-
-        if !isTyping, activeOperation != nil {
-            // 连按运算符：撤回上一个，换成新的
-            if let high = pendingHigh {
-                value = high.0
-                pendingHigh = nil
-            } else if let low = pendingLow {
-                value = low.0
-                pendingLow = nil
-            } else {
-                value = currentValueFromDisplay()
-            }
-        } else {
-            value = isTyping ? currentValue : currentValueFromDisplay()
-        }
-
-        if let high = pendingHigh {
-            guard let r = high.1.apply(high.0, value) else { return fail() }
-            value = r
-            pendingHigh = nil
-        }
-
-        if op.isHighPrecedence {
-            pendingHigh = (value, op)
-        } else {
-            if let low = pendingLow {
-                guard let r = low.1.apply(low.0, value) else { return fail() }
-                value = r
-            }
-            pendingLow = (value, op)
-        }
-
-        lastOperation = nil
-        isTyping = false
-        activeOperation = op
-        showValue(value)
+        expression = ""
+        errorMessage = nil
+        justEvaluated = false
     }
 
     func equals() {
-        if hasError { return }
-        var value = isTyping ? currentValue : currentValueFromDisplay()
+        guard errorMessage == nil else { return }
+        var expr = expression
+        while let last = expr.last, Self.operators.contains(last) || last == "." { expr.removeLast() }
+        // 只有一个数时不记历史
+        guard !expr.isEmpty, expr.dropFirst().contains(where: { Self.operators.contains($0) }) else { return }
 
-        if pendingHigh == nil && pendingLow == nil {
-            // 连按 =：重复上一步
-            guard let last = lastOperation else { return }
-            guard let r = last.0.apply(value, last.1) else { return fail() }
-            isTyping = false
-            show(r)
+        guard let value = Self.evaluate(expr) else {
+            errorMessage = "不能除以 0"
             return
         }
+        history.append(HistoryItem(expression: expr, result: format(value)))
+        if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
+        saveHistory()
+        expression = ""
+        justEvaluated = true
+    }
 
-        let operand = value
-        var innermost: Operation?
-        if let high = pendingHigh {
-            guard let r = high.1.apply(high.0, value) else { return fail() }
-            value = r
-            innermost = high.1
-            pendingHigh = nil
+    // MARK: - 历史
+
+    /// 点历史记录：把结果接到当前算式里
+    func use(_ item: HistoryItem) {
+        if errorMessage != nil { errorMessage = nil }
+        if justEvaluated {
+            justEvaluated = false
+            expression = ""
         }
-        if let low = pendingLow {
-            guard let r = low.1.apply(low.0, value) else { return fail() }
-            value = r
-            innermost = innermost ?? low.1
-            pendingLow = nil
+        if expression == "-" { expression = "" }
+        // 正在输入一个数时，用结果替换它
+        if let last = expression.last, !Self.operators.contains(last) {
+            expression.removeLast(currentNumber.count)
         }
-        if let op = innermost { lastOperation = (op, operand) }
-
-        isTyping = false
-        activeOperation = nil
-        showValue(value)
-    }
-
-    // MARK: - 显示
-
-    private func show(_ value: Decimal) {
-        isTyping = false
-        activeOperation = nil
-        showValue(value)
-    }
-
-    private func showValue(_ value: Decimal) {
-        entry = Self.plainString(value)
-        display = Self.format(value)
-    }
-
-    private func refresh() {
-        display = Self.formatTyping(entry)
-    }
-
-    private func fail() {
-        allClear()
-        hasError = true
-        display = "错误"
-    }
-
-    private func currentValueFromDisplay() -> Decimal { currentValue }
-
-    private static func plainString(_ v: Decimal) -> String {
-        NSDecimalNumber(decimal: v).stringValue
-    }
-
-    /// 输入中：保留用户输入的小数点和末尾 0，只给整数部分加千分位
-    private static func formatTyping(_ s: String) -> String {
-        let negative = s.hasPrefix("-")
-        let body = negative ? String(s.dropFirst()) : s
-        let parts = body.split(separator: ".", omittingEmptySubsequences: false)
-        var intPart = String(parts[0])
-        if let n = Int(intPart) {
-            let f = NumberFormatter()
-            f.numberStyle = .decimal
-            f.locale = Locale(identifier: "en_US")
-            intPart = f.string(from: NSNumber(value: n)) ?? intPart
+        guard let last = expression.last else {
+            expression = item.result
+            return
         }
-        var out = (negative ? "-" : "") + intPart
-        if parts.count > 1 { out += "." + parts[1] }
-        return out
+        let r = item.result
+        guard r.hasPrefix("-") else {
+            expression += r
+            return
+        }
+        // 负数结果接在运算符后面：+ 变 -，- 变 +；乘除没有括号无法表达，忽略
+        let magnitude = String(r.dropFirst())
+        switch last {
+        case "+": expression.removeLast(); expression += "-" + magnitude
+        case "-": expression.removeLast(); expression += "+" + magnitude
+        default: break
+        }
     }
 
-    /// 结果：最多 9 位有效数字，过大或过小时用科学计数法
-    private static func format(_ v: Decimal) -> String {
-        let n = NSDecimalNumber(decimal: v)
-        let absD = abs(n.doubleValue)
-        let f = NumberFormatter()
-        f.locale = Locale(identifier: "en_US")
-        if absD != 0 && (absD >= 1e9 || absD < 1e-8) {
-            f.numberStyle = .scientific
-            f.maximumSignificantDigits = 6
-            f.exponentSymbol = "e"
-        } else {
-            f.numberStyle = .decimal
-            f.usesSignificantDigits = true
-            f.maximumSignificantDigits = maxDigits
+    func delete(_ item: HistoryItem) {
+        history.removeAll { $0.id == item.id }
+        saveHistory()
+    }
+
+    func clearHistory() {
+        history.removeAll()
+        justEvaluated = false
+        saveHistory()
+    }
+
+    private func saveHistory() {
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: Self.historyKey)
         }
-        return f.string(from: n) ?? "错误"
+    }
+
+    // MARK: - 内部
+
+    private func startFreshIfNeeded() {
+        if errorMessage != nil { errorMessage = nil }
+        if justEvaluated {
+            justEvaluated = false
+            expression = ""
+        }
+    }
+
+    /// 算式末尾正在输入的那个数（含开头的负号）
+    private var currentNumber: String {
+        var s = ""
+        for (i, ch) in expression.enumerated().reversed() {
+            if Self.operators.contains(ch) {
+                if ch == "-" && i == 0 { s.insert(ch, at: s.startIndex) }
+                break
+            }
+            s.insert(ch, at: s.startIndex)
+        }
+        return s
+    }
+
+    func format(_ v: Decimal) -> String {
+        var input = v
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &input, decimalPlaces, .plain)
+        if rounded.isZero { return "0" }
+        return NSDecimalNumber(decimal: rounded).stringValue
+    }
+
+    /// 计算算式，除以 0 或格式错误返回 nil
+    static func evaluate(_ expr: String) -> Decimal? {
+        var numbers: [Decimal] = []
+        var ops: [Character] = []
+        var buf = ""
+        let posix = Locale(identifier: "en_US_POSIX")
+
+        for (i, ch) in expr.enumerated() {
+            if operators.contains(ch) && !(ch == "-" && i == 0) {
+                guard let n = Decimal(string: buf, locale: posix) else { return nil }
+                numbers.append(n)
+                ops.append(ch)
+                buf = ""
+            } else {
+                buf.append(ch)
+            }
+        }
+        guard let tail = Decimal(string: buf, locale: posix) else { return nil }
+        numbers.append(tail)
+
+        // 先乘除
+        var terms: [Decimal] = [numbers[0]]
+        var addOps: [Character] = []
+        for (i, op) in ops.enumerated() {
+            let rhs = numbers[i + 1]
+            switch op {
+            case "×": terms[terms.count - 1] *= rhs
+            case "÷":
+                if rhs.isZero { return nil }
+                terms[terms.count - 1] /= rhs
+            default:
+                terms.append(rhs)
+                addOps.append(op)
+            }
+        }
+        // 再加减
+        var result = terms[0]
+        for (i, op) in addOps.enumerated() {
+            result = op == "+" ? result + terms[i + 1] : result - terms[i + 1]
+        }
+        return result
     }
 }

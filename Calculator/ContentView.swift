@@ -2,162 +2,262 @@ import SwiftUI
 import UIKit
 
 private enum Key: Hashable {
-    case digit(Int), point, clear, sign, percent, op(Operation), equals
-
-    var title: String {
-        switch self {
-        case .digit(let d): return "\(d)"
-        case .point: return "."
-        case .clear: return "AC"
-        case .sign: return "+/−"
-        case .percent: return "%"
-        case .op(.add): return "+"
-        case .op(.subtract): return "−"
-        case .op(.multiply): return "×"
-        case .op(.divide): return "÷"
-        case .equals: return "="
-        }
-    }
-
-    var isFunction: Bool {
-        switch self {
-        case .clear, .sign, .percent: return true
-        default: return false
-        }
-    }
-
-    var isOperator: Bool {
-        switch self {
-        case .op, .equals: return true
-        default: return false
-        }
-    }
-}
-
-private let rows: [[Key]] = [
-    [.clear, .sign, .percent, .op(.divide)],
-    [.digit(7), .digit(8), .digit(9), .op(.multiply)],
-    [.digit(4), .digit(5), .digit(6), .op(.subtract)],
-    [.digit(1), .digit(2), .digit(3), .op(.add)],
-    [.digit(0), .point, .equals],
-]
-
-private enum Palette {
-    static let function = Color(white: 0.65)
-    static let digit = Color(white: 0.2)
-    static let accent = Color(red: 1.0, green: 0.62, blue: 0.04)
+    case digit(Int), point, clear, backspace, op(Character), equals
 }
 
 struct ContentView: View {
     @StateObject private var engine = CalculatorEngine()
-    private let spacing: CGFloat = 14
+    @AppStorage("theme") private var themeID = Theme.mistBlue.id
+    @AppStorage("haptics") private var haptics = true
+    @AppStorage("decimals") private var decimals = 8
+    @AppStorage("historyExpanded") private var historyExpanded = true
+    @State private var showSettings = false
+
+    private var theme: Theme { Theme.named(themeID) }
+    private let line: CGFloat = 1   // 按键之间的分隔线
 
     var body: some View {
         GeometryReader { geo in
-            let side = (geo.size.width - spacing * 5) / 4
+            let insets = geo.safeAreaInsets
+            let fullH = geo.size.height
+            let keypadH = fullH * 0.56
+            let rowH = (keypadH - insets.bottom - line * 4) / 5
+            let colW = (geo.size.width - line * 3) / 4
 
-            VStack(spacing: spacing) {
-                Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                display(topInset: insets.top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.displayBackground)
 
-                Text(engine.display)
-                    .font(.system(size: 88, weight: .light))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.35)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.horizontal, spacing + 6)
-                    .contentShape(Rectangle())
-                    // 在数字上左右滑动删除最后一位
-                    .gesture(
-                        DragGesture(minimumDistance: 20).onEnded { v in
-                            if abs(v.translation.width) > abs(v.translation.height) {
-                                engine.backspace()
-                                tap()
+                keypad(colW: colW, rowH: rowH, bottomInset: insets.bottom)
+                    .frame(height: keypadH)
+            }
+            .frame(width: geo.size.width, height: fullH)
+            .ignoresSafeArea()
+        }
+        .ignoresSafeArea()
+        .background(theme.displayBackground.ignoresSafeArea())
+        .preferredColorScheme(theme.isDarkDisplay ? .dark : .light)
+        .onAppear { engine.decimalPlaces = decimals }
+        .onChange(of: decimals) { engine.decimalPlaces = $0 }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(engine: engine, themeID: $themeID, haptics: $haptics, decimals: $decimals)
+        }
+    }
+
+    // MARK: - 显示区（历史 + 当前算式）
+
+    private func display(topInset: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            GeometryReader { box in
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .trailing, spacing: 10) {
+                            Spacer(minLength: 0)
+                            ForEach(visibleHistory) { item in
+                                historyRow(item)
                             }
+                            currentLine
+                            Color.clear.frame(height: 1).id("bottom")
                         }
-                    )
-                    .contextMenu {
-                        Button {
-                            UIPasteboard.general.string = engine.display.replacingOccurrences(of: ",", with: "")
-                        } label: {
-                            Label("拷贝", systemImage: "doc.on.doc")
-                        }
+                        .frame(maxWidth: .infinity, minHeight: box.size.height, alignment: .bottomTrailing)
+                        .padding(.horizontal, 22)
                     }
-
-                ForEach(rows.indices, id: \.self) { r in
-                    HStack(spacing: spacing) {
-                        ForEach(rows[r], id: \.self) { key in
-                            button(for: key, side: side)
-                        }
-                    }
+                    .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+                    .onChange(of: engine.history.count) { _ in scrollToBottom(proxy) }
+                    .onChange(of: engine.expression) { _ in scrollToBottom(proxy) }
+                    .onChange(of: historyExpanded) { _ in scrollToBottom(proxy) }
                 }
             }
-            .padding(.horizontal, spacing)
-            .padding(.bottom, spacing)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.top, topInset + 8)
+            .padding(.bottom, 24)
+
+            // 左上角设置
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 22, weight: .regular))
+                    .foregroundStyle(theme.secondaryText)
+                    .frame(width: 48, height: 48)
+            }
+            .padding(.top, topInset + 4)
+            .padding(.leading, 6)
+
+            // 左下角收起 / 展开历史
+            VStack {
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { historyExpanded.toggle() }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 18, weight: .regular))
+                        .rotationEffect(.degrees(historyExpanded ? 0 : 180))
+                        .foregroundStyle(theme.secondaryText)
+                        .frame(width: 48, height: 40)
+                }
+                .padding(.leading, 6)
+                .padding(.bottom, 6)
+            }
         }
-        .background(Color.black.ignoresSafeArea())
+    }
+
+    private var visibleHistory: [HistoryItem] {
+        historyExpanded ? engine.history : Array(engine.history.suffix(1))
+    }
+
+    private func historyRow(_ item: HistoryItem) -> some View {
+        Text(item.line)
+            .font(.system(size: 30, weight: .regular))
+            .foregroundStyle(theme.displayText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                engine.use(item)
+                feedback()
+            }
+            .contextMenu {
+                Button {
+                    UIPasteboard.general.string = item.result
+                } label: { Label("复制结果", systemImage: "doc.on.doc") }
+                Button {
+                    UIPasteboard.general.string = item.line
+                } label: { Label("复制整条算式", systemImage: "text.alignright") }
+                Button(role: .destructive) {
+                    withAnimation { engine.delete(item) }
+                } label: { Label("删除这条", systemImage: "trash") }
+            }
     }
 
     @ViewBuilder
-    private func button(for key: Key, side: CGFloat) -> some View {
-        let isActive: Bool = {
-            if case .op(let op) = key { return engine.activeOperation == op }
-            return false
-        }()
-        let wide = key == .digit(0)
-        let title = key == .clear ? engine.clearLabel : key.title
-
-        Button {
-            press(key)
-        } label: {
-            Text(title)
-                .font(.system(size: key.isFunction ? 32 : 40, weight: key.isOperator ? .medium : .regular))
-                .padding(.leading, wide ? side * 0.38 : 0)
-                .frame(width: wide ? side * 2 + spacing : side, height: side, alignment: wide ? .leading : .center)
-                .foregroundStyle(foreground(key, active: isActive))
-                .background(background(key, active: isActive))
-                .clipShape(Capsule())
+    private var currentLine: some View {
+        if let error = engine.errorMessage {
+            Text(error)
+                .font(.system(size: 30))
+                .foregroundStyle(theme.secondaryText)
+        } else if !engine.expression.isEmpty || engine.history.isEmpty {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(engine.expression.isEmpty ? "0" : engine.expression)
+                    .font(.system(size: 38, weight: .medium))
+                    .foregroundStyle(theme.displayText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.35)
+                if let preview = engine.preview {
+                    Text("=" + preview)
+                        .font(.system(size: 22))
+                        .foregroundStyle(theme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+            }
         }
-        .buttonStyle(PressStyle())
     }
 
-    private func foreground(_ key: Key, active: Bool) -> Color {
-        if active { return Palette.accent }
-        return key.isFunction ? .black : .white
+    private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom", anchor: .bottom) }
     }
 
-    private func background(_ key: Key, active: Bool) -> Color {
-        if active { return .white }
-        if key.isOperator { return Palette.accent }
-        if key.isFunction { return Palette.function }
-        return Palette.digit
+    // MARK: - 键盘
+
+    private func keypad(colW: CGFloat, rowH: CGFloat, bottomInset: CGFloat) -> some View {
+        let wide = colW * 2 + line
+        let tall = rowH * 2 + line + bottomInset
+
+        return VStack(spacing: line) {
+            HStack(spacing: line) {
+                key(.clear, colW, rowH)
+                key(.op("÷"), colW, rowH)
+                key(.op("×"), colW, rowH)
+                key(.backspace, colW, rowH)
+            }
+            HStack(spacing: line) {
+                key(.digit(7), colW, rowH); key(.digit(8), colW, rowH); key(.digit(9), colW, rowH)
+                key(.op("-"), colW, rowH)
+            }
+            HStack(spacing: line) {
+                key(.digit(4), colW, rowH); key(.digit(5), colW, rowH); key(.digit(6), colW, rowH)
+                key(.op("+"), colW, rowH)
+            }
+            HStack(spacing: line) {
+                VStack(spacing: line) {
+                    HStack(spacing: line) {
+                        key(.digit(1), colW, rowH); key(.digit(2), colW, rowH); key(.digit(3), colW, rowH)
+                    }
+                    HStack(spacing: line) {
+                        key(.digit(0), wide, rowH + bottomInset, bottomInset: bottomInset)
+                        key(.point, colW, rowH + bottomInset, bottomInset: bottomInset)
+                    }
+                }
+                key(.equals, colW, tall, bottomInset: bottomInset)
+            }
+        }
+        .background(theme.divider)
     }
 
-    private func press(_ key: Key) {
-        tap()
-        switch key {
+    private func key(_ k: Key, _ w: CGFloat, _ h: CGFloat, bottomInset: CGFloat = 0) -> some View {
+        let isOperator: Bool = {
+            switch k {
+            case .digit, .point: return false
+            default: return true
+            }
+        }()
+
+        return Button {
+            press(k)
+        } label: {
+            label(for: k)
+                .foregroundStyle(isOperator ? theme.operatorText : theme.digitText)
+                .padding(.bottom, bottomInset)
+                .frame(width: w, height: h)
+                .background(isOperator ? theme.operatorKey : theme.digitKey)
+        }
+        .buttonStyle(KeyPressStyle())
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+            // 长按退格：清空当前算式
+            if k == .backspace {
+                engine.clear()
+                feedback(.medium)
+            }
+        })
+    }
+
+    @ViewBuilder
+    private func label(for k: Key) -> some View {
+        switch k {
+        case .digit(let d): Text("\(d)").font(.system(size: 36))
+        case .point: Text(".").font(.system(size: 36))
+        case .clear: Text("c").font(.system(size: 36))
+        case .backspace: Image(systemName: "arrow.left").font(.system(size: 26, weight: .regular))
+        case .op(let op): Text(op == "-" ? "−" : String(op)).font(.system(size: 38, weight: .light))
+        case .equals: Text("=").font(.system(size: 38, weight: .light))
+        }
+    }
+
+    private func press(_ k: Key) {
+        feedback()
+        switch k {
         case .digit(let d): engine.inputDigit(d)
         case .point: engine.inputDecimalPoint()
         case .clear: engine.clear()
-        case .sign: engine.toggleSign()
-        case .percent: engine.percent()
-        case .op(let op): engine.setOperation(op)
+        case .backspace: engine.backspace()
+        case .op(let op): engine.inputOperator(op)
         case .equals: engine.equals()
         }
     }
 
-    private func tap() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    private func feedback(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        guard haptics else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 }
 
-/// 按下时变亮，模拟实体按键反馈
-private struct PressStyle: ButtonStyle {
+/// 按下时盖一层半透明，松开淡出
+private struct KeyPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .brightness(configuration.isPressed ? 0.25 : 0)
-            .animation(.easeOut(duration: configuration.isPressed ? 0 : 0.35), value: configuration.isPressed)
+            .overlay(Color.black.opacity(configuration.isPressed ? 0.15 : 0))
+            .animation(.easeOut(duration: configuration.isPressed ? 0 : 0.25), value: configuration.isPressed)
     }
 }
 

@@ -53,6 +53,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: app-icon
+          path: Calculator/Assets.xcassets/AppIcon.appiconset/icon.png
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: Calculator-unsigned-ipa
           path: build/Calculator-unsigned.ipa
           retention-days: 30

@@ -1,22 +1,29 @@
-# 计算器（iOS）
+# 荷凌计算器（iOS）
 
 SwiftUI 写的 iOS 计算器，在 Windows 上开发，由 GitHub Actions 编译成**未签名 IPA**，再自行签名安装。
 
 ## 功能
-- 四则运算，先乘除后加减（`1 + 2 × 3 = 7`）
-- 连按 `=` 重复上一步运算
-- `AC` / `C`、`+/−`、`%`
-- 在数字上左右滑动删除最后一位；长按数字可拷贝
-- 用 `Decimal` 计算，避免 `0.1 + 0.2` 的浮点误差
+- 算式输入，先乘除后加减（`1+2×3=7`），输入时实时预览结果
+- 历史记录：自动保存；点一条把结果接到当前算式，长按复制或删除；左下角 ⌄ 收起/展开
+- 按 `=` 后直接按运算符，接着上一个结果算
+- `c` 清空当前算式，`←` 退格（长按清空）
+- 6 套主题：雾蓝、暗夜、樱粉、薄荷、纸白、深海
+- 设置：保留小数位数（默认 8 位，四舍五入）、按键震动、清空历史
+- 用 `Decimal` 计算，避免 `0.1+0.2` 的浮点误差
 
 ## 拿到 IPA
 - 推送到 `main` 后，在 Actions → 最新一次 **Build IPA** → Artifacts 下载 `Calculator-unsigned-ipa`
-- 或者打一个 `v*` 标签（如 `v1.0`），IPA 会附在对应的 Release 上
+- 或者打一个 `v*` 标签（如 `v1.1`），IPA 会附在对应的 Release 上
 
-下载后用自己的开发者证书签名（Sideloadly、ESign 等），Bundle ID 默认是 `com.cjh.calculator`，可在签名时改掉。
+下载后用自己的开发者证书签名，Bundle ID 默认是 `com.cjh.calculator`，可在签名时改掉。
 
 ## 结构
-- `Calculator/CalculatorEngine.swift`：计算逻辑
-- `Calculator/ContentView.swift`：界面
+- `Calculator/CalculatorEngine.swift`：算式解析、计算、历史记录
+- `Calculator/ContentView.swift`：主界面
+- `Calculator/Theme.swift`：主题配色
+- `Calculator/SettingsView.swift`：设置页
 - `project.yml`：XcodeGen 配置（CI 里生成 `.xcodeproj`）
 - `scripts/make-icon.swift`：CI 里生成 App 图标
+
+## 第三方素材
+App 图标基于 [Lucide](https://lucide.dev) 的 `calculator` 图标，ISC 许可证，原文件与许可证见 `third_party/lucide/`。
