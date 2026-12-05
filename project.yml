@@ -23,6 +23,10 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIRequiresFullScreen: true
+        NSCameraUsageDescription: 拍照识别小票、账单里的数字并求和
+        CFBundleURLTypes:
+          - CFBundleURLName: com.cjh.calculator
+            CFBundleURLSchemes: [helingcalc]
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:

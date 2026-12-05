@@ -56,7 +56,7 @@ struct ContentView: View {
         .onChange(of: decimals) { engine.decimalPlaces = $0 }
         .sheet(isPresented: $showHistory) {
             HistoryListView(engine: engine)
-                .environment(.appTheme, theme)
+                .environment(\.appTheme, theme)
         }
         .alert("备注", isPresented: Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } })) {
             TextField("例如：2 月电费", text: $noteText)

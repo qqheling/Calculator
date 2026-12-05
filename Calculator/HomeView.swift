@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Tool: String, CaseIterable, Identifiable, Hashable {
-    case standard, scientific, fraction
+    case standard, scientific, scratch, scan, fraction
     case currency, unit, base
     case relative, formula, chineseAmount
     case bmi, mortgage, tax
@@ -13,6 +13,8 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .standard: return "标准"
         case .scientific: return "科学"
+        case .scratch: return "草稿本"
+        case .scan: return "扫描求和"
         case .fraction: return "分数"
         case .currency: return "货币"
         case .unit: return "单位转换"
@@ -34,6 +36,8 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .standard: return "plus.forwardslash.minus"
         case .scientific: return "sum"
+        case .scratch: return "note.text"
+        case .scan: return "doc.viewfinder"
         case .fraction: return "divide.circle"
         case .currency: return "dollarsign.circle"
         case .unit: return "ruler"
@@ -63,13 +67,13 @@ struct HomeView: View {
     @Binding var tab: AppTab
     var openSettings: () -> Void
     @AppStorage("glass") private var glass = true
-    @State private var path = NavigationPath()
+    @EnvironmentObject private var router: AppRouter
 
     @Environment(\.appTheme) private var theme
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: $router.homePath) {
             VStack(spacing: 0) {
                 TopBar(tab: $tab, openSettings: openSettings)
 
@@ -80,7 +84,7 @@ struct HomeView: View {
                                 if tool == .standard {
                                     tab = .calculator
                                 } else {
-                                    path.append(tool)
+                                    router.homePath.append(tool)
                                 }
                             } label: {
                                 ToolTile(tool: tool, theme: theme, glass: glass)
@@ -148,6 +152,8 @@ struct ToolScreen: View {
             switch tool {
             case .standard: EmptyView()
             case .scientific: ScientificView()
+            case .scratch: ScratchPadView()
+            case .scan: ScanSumView()
             case .fraction: FractionView()
             case .currency: CurrencyView()
             case .unit: UnitConverterView()

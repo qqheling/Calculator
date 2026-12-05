@@ -4,15 +4,50 @@ enum AppTab: Hashable {
     case calculator, home
 }
 
+/// 全局导航：当前页、首页的导航栈，以及「把结果送到计算器」
+final class AppRouter: ObservableObject {
+    @Published var tab: AppTab = .calculator
+    @Published var homePath = NavigationPath()
+    let engine = CalculatorEngine()
+
+    func sendToCalculator(_ number: String) {
+        engine.load(number: number)
+        tab = .calculator
+    }
+
+    /// 处理 helingcalc:// 链接（小组件、控制中心按钮、快捷指令用）
+    /// - helingcalc://calc      打开计算页
+    /// - helingcalc://tool/xxx  打开首页的某个工具，如 tool/scratch、tool/scan
+    func handle(_ url: URL) {
+        guard url.scheme == "helingcalc" else { return }
+        switch url.host {
+        case "tool":
+            let name = url.pathComponents.dropFirst().first ?? ""
+            guard let tool = Tool(rawValue: name) else { return }
+            if tool == .standard {
+                tab = .calculator
+            } else {
+                tab = .home
+                homePath = NavigationPath()
+                homePath.append(tool)
+            }
+        default:
+            tab = .calculator
+        }
+    }
+}
+
 /// 根视图：顶部「计算 / 首页」切换，两页都常驻内存，切换时保留输入状态
 struct RootView: View {
-    @StateObject private var engine = CalculatorEngine()
+    @StateObject private var router = AppRouter()
     @AppStorage("theme") private var themeID = Theme.mistBlue.id
     @AppStorage("theme.followSystem") private var followSystem = false
     @AppStorage("theme.light") private var lightID = Theme.paper.id
     @AppStorage("theme.dark") private var darkID = Theme.mistBlue.id
-    @State private var tab: AppTab = .calculator
     @State private var showSettings = false
+
+    private var engine: CalculatorEngine { router.engine }
+    private var tab: AppTab { router.tab }
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
 
@@ -26,11 +61,11 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            ContentView(engine: engine, tab: $tab, openSettings: { showSettings = true })
+            ContentView(engine: engine, tab: $router.tab, openSettings: { showSettings = true })
                 .opacity(tab == .calculator ? 1 : 0)
                 .allowsHitTesting(tab == .calculator)
 
-            HomeView(tab: $tab, openSettings: { showSettings = true })
+            HomeView(tab: $router.tab, openSettings: { showSettings = true })
                 .opacity(tab == .home ? 1 : 0)
                 .allowsHitTesting(tab == .home)
         }
@@ -45,6 +80,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active { engine.syncNow() }
         }
+        .onOpenURL { router.handle($0) }
+        .environmentObject(router)
     }
 }
 
