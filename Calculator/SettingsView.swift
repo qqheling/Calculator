@@ -98,6 +98,11 @@ struct SettingsView: View {
 
                 Section("关于") {
                     LabeledContent("版本", value: appVersion)
+                    // 字面量按 Markdown 解析，TG 账号可直接点开
+                    Text("这个计算器是受不了其他计算器要么不好用，要么弹广告还要VIP，自己受够了，决定自己手搓，你能得到此计算器证明是作者自己放出去了，可以联系作者TG：[@qqheling8](https://t.me/qqheling8)\n欢迎各位小朋友来一起玩。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
                 }
             }
             .navigationTitle("设置")
