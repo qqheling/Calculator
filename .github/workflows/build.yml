@@ -24,6 +24,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Test update logic
+        run: |
+          swiftc Calculator/Update/ReleaseInfo.swift Tests/main.swift -o "$RUNNER_TEMP/update-tests"
+          "$RUNNER_TEMP/update-tests"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

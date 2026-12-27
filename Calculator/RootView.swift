@@ -40,6 +40,7 @@ final class AppRouter: ObservableObject {
 /// 根视图：顶部「计算 / 首页」切换，两页都常驻内存，切换时保留输入状态
 struct RootView: View {
     @StateObject private var router = AppRouter()
+    @StateObject private var updater = UpdateChecker()
     @AppStorage("theme") private var themeID = Theme.mistBlue.id
     @AppStorage("theme.followSystem") private var followSystem = false
     @AppStorage("theme.light") private var lightID = Theme.paper.id
@@ -74,12 +75,18 @@ struct RootView: View {
         // 跟随系统时不强制深浅色，让系统决定；否则按主题设定状态栏颜色
         .preferredColorScheme(followSystem ? nil : (theme.isDarkDisplay ? .dark : .light))
         .sheet(isPresented: $showSettings) {
-            SettingsView(engine: engine)
+            SettingsView(engine: engine, updater: updater)
                 .environment(\.appTheme, theme)
         }
+        // 设置页开着时不弹，设置页里会直接显示新版本
+        .sheet(item: Binding(get: { showSettings ? nil : updater.prompt }, set: { updater.prompt = $0 })) { release in
+            UpdatePrompt(updater: updater, release: release)
+        }
+        .task { await updater.autoCheck() }
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
             engine.syncNow()
+            Task { await updater.autoCheck() }
             // 控制中心按钮 / 快捷指令打开 App 时要去的页面
             if let route = WidgetBridge.takePendingRoute(), let url = URL(string: route) {
                 router.handle(url)

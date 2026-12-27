@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var engine: CalculatorEngine
+    @ObservedObject var updater: UpdateChecker
     @AppStorage("theme") private var themeID = Theme.mistBlue.id
     @AppStorage("theme.followSystem") private var followSystem = false
     @AppStorage("theme.light") private var lightID = Theme.paper.id
@@ -95,6 +96,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("iCloud 同步需要签名时为 App 开启 iCloud（Key-Value 存储）能力，否则开关不起作用。\n点历史记录可把结果接到当前算式里，长按可编辑算式、加备注、复制或删除。长按 ← 清空当前算式。")
                 }
+
+                UpdateSettingsSection(updater: updater)
 
                 Section("关于") {
                     LabeledContent("版本", value: appVersion)
