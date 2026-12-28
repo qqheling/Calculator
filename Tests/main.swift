@@ -23,6 +23,7 @@ try testEngine()
 testTools()
 testLife()
 testTimeFlow()
+testClearScreen()
 try testUpdate()
 
 print("通过 \(passed) 项，失败 \(failures) 项")

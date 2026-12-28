@@ -20,12 +20,22 @@ final class CalculatorEngine: ObservableObject {
     private static let historyKey = "history.v1"
     private static let deletedKey = "history.deleted"
     private static let clearedKey = "history.clearedAt"
+    private static let screenKey = "screen.clearedAt"
     private static let cloudKey = "history.sync.v1"
     private static let historyLimit = 300
 
     @Published private(set) var expression = ""
     @Published private(set) var errorMessage: String?
     @Published private(set) var history: [HistoryItem] = []
+
+    /// 清屏时间：在这之前的历史不在计算页显示，但仍保留在历史记录里
+    @Published private(set) var screenClearedAt: Date?
+
+    /// 计算页上显示的历史
+    var screenHistory: [HistoryItem] {
+        guard let t = screenClearedAt else { return history }
+        return history.filter { ($0.date ?? .distantPast) > t }
+    }
 
     /// 小数位数（结果四舍五入），由设置页控制
     var decimalPlaces = 8 {
@@ -54,6 +64,7 @@ final class CalculatorEngine: ObservableObject {
             deletedIDs = ids
         }
         clearedAt = d.object(forKey: Self.clearedKey) as? Date
+        screenClearedAt = d.object(forKey: Self.screenKey) as? Date
 
         NotificationCenter.default.addObserver(
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
@@ -180,6 +191,20 @@ final class CalculatorEngine: ObservableObject {
         expression = ""
         errorMessage = nil
         justEvaluated = false
+    }
+
+    /// 一键清屏：算式和屏幕上的历史都清掉，历史记录不删除
+    func clearScreen() {
+        clear()
+        setScreenCleared(Date())
+    }
+
+    /// 把清屏前的历史重新显示出来
+    func restoreScreen() { setScreenCleared(nil) }
+
+    private func setScreenCleared(_ t: Date?) {
+        screenClearedAt = t
+        UserDefaults.standard.set(t, forKey: Self.screenKey)
     }
 
     func equals() {

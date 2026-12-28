@@ -72,3 +72,20 @@ func testEngine() throws {
     equal(SpeechText.expression("200+10%"), "200加百分之10", "朗读百分数")
     equal(SpeechText.result("-2.5"), "等于负2.5", "朗读结果")
 }
+
+func testClearScreen() {
+    let e = CalculatorEngine()
+    e.clearHistory()
+    e.restoreScreen()
+    e.record(expression: "1+1", result: "2")
+    e.inputDigit(5)
+    e.clearScreen()
+    equal(e.expression, "", "清屏清掉算式")
+    equal(e.screenHistory.count, 0, "清屏后屏幕没有历史")
+    equal(e.history.count, 1, "清屏不删历史")
+    equal(CalculatorEngine().screenHistory.count, 0, "重开后仍是清屏状态")
+    e.record(expression: "2+2", result: "4")
+    equal(e.screenHistory.map(\.result), ["4"], "清屏后只显示新算的")
+    e.restoreScreen()
+    equal(e.screenHistory.map(\.result), ["2", "4"], "可以找回")
+}

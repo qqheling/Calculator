@@ -118,18 +118,32 @@ struct ContentView: View {
                         .padding(.horizontal, 22)
                     }
                     .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
-                    .onChange(of: engine.history.count) { _ in scrollToBottom(proxy) }
+                    .onChange(of: visibleHistory.count) { _ in scrollToBottom(proxy) }
                     .onChange(of: engine.expression) { _ in scrollToBottom(proxy) }
                     .onChange(of: historyExpanded) { _ in scrollToBottom(proxy) }
                 }
             }
 
             HStack {
-                roundButton(systemName: "chevron.down", size: 16, rotation: historyExpanded ? 0 : 180) {
-                    withAnimation(.easeInOut(duration: 0.2)) { historyExpanded.toggle() }
+                roundButton(systemName: "chevron.down", size: 16, rotation: historyExpanded && !screenWiped ? 0 : 180) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        if screenWiped {
+                            // 清屏后点展开：把之前的历史找回来
+                            engine.restoreScreen()
+                            historyExpanded = true
+                        } else {
+                            historyExpanded.toggle()
+                        }
+                    }
                 }
-                .accessibilityLabel(historyExpanded ? "收起历史" : "展开历史")
+                .accessibilityLabel(historyExpanded && !screenWiped ? "收起历史" : "展开历史")
                 Spacer()
+                roundButton(systemName: "eraser", size: 17) {
+                    withAnimation(.easeInOut(duration: 0.2)) { engine.clearScreen() }
+                }
+                .accessibilityLabel("清屏")
+                .accessibilityHint("清空屏幕，历史记录不会删除")
+                .padding(.trailing, 6)
                 roundButton(systemName: "doc.on.clipboard", size: 16) { paste() }
                     .accessibilityLabel("粘贴算式")
             }
@@ -156,8 +170,11 @@ struct ContentView: View {
     }
 
     private var visibleHistory: [HistoryItem] {
-        historyExpanded ? engine.history : Array(engine.history.suffix(1))
+        historyExpanded ? engine.screenHistory : Array(engine.screenHistory.suffix(1))
     }
+
+    /// 清过屏，屏幕上没有历史，但历史记录里还有
+    private var screenWiped: Bool { engine.screenHistory.isEmpty && !engine.history.isEmpty }
 
     private func historyRow(_ item: HistoryItem) -> some View {
         VStack(alignment: .trailing, spacing: 0) {
