@@ -7,7 +7,7 @@ SwiftUI 写的 iOS 计算器，在 Windows 上开发，由 GitHub Actions 编译
 - 算式输入，先乘除后加减，支持括号和百分号（`200+10%` = 220），输入时实时预览结果
 - 历史记录：自动保存，可搜索、加备注、编辑算式；点一条把结果接到当前算式
 - 6 套主题，可跟随系统深浅色自动切换；液态玻璃效果（iOS 26+）
-- 自动检查更新：从 GitHub Releases 发现新版本并下载 IPA，再交给签名工具安装（iOS 不允许自签 App 自行替换安装）；GitHub 连不上时自动换 jsDelivr 备用线路
+- 自动检查更新：从 GitHub Releases 发现新版本并下载 IPA，再交给签名工具安装（iOS 不允许自签 App 自行替换安装）；GitHub 连不上时自动换备用线路（自建镜像、jsDelivr）
 - 粘贴算式：从别处复制「128+56×3」，点剪贴板按钮直接算
 - 手机横屏变科学计算器；支持 iPad
 - 长辈模式（大字、大按键）、朗读按键和结果；支持旁白
@@ -57,7 +57,8 @@ IPA 里有两个需要签名的部分：
 ## 结构
 - `Calculator/`：App 源码（`Tools/` 下是首页各工具）
 - `Calculator/Logic/`：不依赖界面的计算逻辑；`Tests/`：对应的测试，CI 每次编译前运行
-- `release-notes.md`：Release 说明，App 里的更新弹窗显示「本次更新」一节；`scripts/make-mirror.py` 生成备用更新线路
+- `release-notes.md`：Release 说明，App 里的更新弹窗显示「本次更新」一节；`scripts/make-mirror.py` 生成 jsDelivr 备用线路
+- `server/`：自建镜像服务器的同步脚本、systemd 定时器和 nginx 配置
 - `Widget/`：小组件和控制中心按钮
 - `Shared/`：App 与小组件共用（数据桥、快捷指令 Intent）
 - `project.yml`：XcodeGen 配置（CI 里生成 `.xcodeproj`）

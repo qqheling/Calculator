@@ -19,9 +19,11 @@ func testUpdate() throws {
     equal(good.version, "1.6", "去掉 v 前缀")
     equal(good.notes, "• 甲\n• 乙", "只取本次更新")
     equal(good.downloadURLs.map(\.absoluteString),
-          ["https://github.com/a/b.ipa", "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/Calculator-1.6.ipa"], "GitHub 优先，备用在后")
+          ["https://github.com/a/b.ipa", "https://calc.qqheling.com/Calculator-1.6.ipa",
+           "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/Calculator-1.6.ipa"], "GitHub 优先，备用在后")
+    equal(try release("https://calc.qqheling.com.evil.com/b.ipa", "x").ipa, nil, "拒绝冒充的域名")
     equal(try release("https://example.com/b.ipa", "x").ipa, nil, "拒绝陌生地址")
-    let mirror = "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/Calculator-1.6.ipa"
-    equal(try release(mirror, "x").downloadURLs.map(\.absoluteString), [mirror], "备用线路不重复")
+    let mirror = "https://calc.qqheling.com/Calculator-1.6.ipa"
+    equal(try release(mirror, "x").downloadURLs.filter { $0.absoluteString == mirror }.count, 1, "备用线路不重复")
     equal(try release("https://github.com/b.ipa", "全文").notes, "全文", "没有本次更新时用全文")
 }

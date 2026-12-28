@@ -22,11 +22,9 @@ final class UpdateChecker: ObservableObject {
     static let autoDownloadKey = "update.autoDownload"
     private let lastCheckKey = "update.lastCheck"
     private let skippedKey = "update.skipped"
-    /// 依次尝试：GitHub 官方接口、jsDelivr 上的备用副本
-    private let endpoints = [
-        URL(string: "https://api.github.com/repos/qqheling/Calculator/releases/latest")!,
-        URL(string: ReleaseInfo.mirrorBase + "latest.json")!,
-    ]
+    /// 依次尝试：GitHub 官方接口、各备用线路
+    private let endpoints = (["https://api.github.com/repos/qqheling/Calculator/releases/latest"]
+        + ReleaseInfo.mirrors.map { $0 + "latest.json" }).compactMap { URL(string: $0) }
     private let defaults = UserDefaults.standard
 
     var currentVersion: String {

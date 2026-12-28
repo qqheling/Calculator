@@ -20,15 +20,18 @@ struct ReleaseInfo: Decodable, Equatable, Identifiable {
         tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name
     }
 
-    /// 备用线路：发布时 CI 会把安装包和版本信息放到仓库的 dist 分支，经 jsDelivr CDN 访问
-    static let mirrorBase = "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/"
+    /// 备用线路，按顺序尝试，目录下都有 latest.json 和 Calculator-<版本>.ipa：
+    /// 自建服务器（server/ 里的脚本定时同步）、jsDelivr CDN（发布时 CI 推到 dist 分支）
+    static let mirrors = [
+        "https://calc.qqheling.com/",
+        "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/",
+    ]
 
     /// 安装包，只认 GitHub 和备用线路的地址
     var ipa: Asset? {
         assets.first {
             $0.name.lowercased().hasSuffix(".ipa")
-                && ($0.browser_download_url.absoluteString.hasPrefix("https://github.com/")
-                    || $0.browser_download_url.absoluteString.hasPrefix(Self.mirrorBase))
+                && (["https://github.com/"] + Self.mirrors).contains(where: $0.browser_download_url.absoluteString.hasPrefix)
         }
     }
 
@@ -36,8 +39,8 @@ struct ReleaseInfo: Decodable, Equatable, Identifiable {
     var downloadURLs: [URL] {
         guard let ipa else { return [] }
         var urls = [ipa.browser_download_url]
-        if let mirror = URL(string: Self.mirrorBase + "Calculator-\(version).ipa"), !urls.contains(mirror) {
-            urls.append(mirror)
+        for base in Self.mirrors {
+            if let mirror = URL(string: base + "Calculator-\(version).ipa"), !urls.contains(mirror) { urls.append(mirror) }
         }
         return urls
     }
