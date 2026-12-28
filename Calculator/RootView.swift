@@ -17,6 +17,8 @@ final class AppRouter: ObservableObject {
 
     /// 处理 helingcalc:// 链接（小组件、控制中心按钮、快捷指令用）
     /// - helingcalc://calc      打开计算页
+    /// - helingcalc://home      打开首页
+    /// - helingcalc://settings  打开设置（由 RootView 处理）
     /// - helingcalc://tool/xxx  打开首页的某个工具，如 tool/scratch、tool/scan
     func handle(_ url: URL) {
         guard url.scheme == "helingcalc" else { return }
@@ -31,6 +33,9 @@ final class AppRouter: ObservableObject {
                 homePath = NavigationPath()
                 homePath.append(tool)
             }
+        case "home":
+            tab = .home
+            homePath = NavigationPath()
         default:
             tab = .calculator
         }
@@ -91,11 +96,19 @@ struct RootView: View {
             Task { await updater.autoCheck() }
             // 控制中心按钮 / 快捷指令打开 App 时要去的页面
             if let route = WidgetBridge.takePendingRoute(), let url = URL(string: route) {
-                router.handle(url)
+                open(url)
             }
         }
-        .onOpenURL { router.handle($0) }
+        .onOpenURL { open($0) }
         .environmentObject(router)
+    }
+
+    private func open(_ url: URL) {
+        if url.scheme == "helingcalc", url.host == "settings" {
+            showSettings = true
+        } else {
+            router.handle(url)
+        }
     }
 }
 

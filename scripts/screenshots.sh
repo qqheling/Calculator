@@ -44,13 +44,18 @@ shot "$IPHONE" warmup -widget.pendingRoute "${R}bmi"
 for t in ledger deposit energy unitPrice retire birthday mortgage invest aa scientific; do
   shot "$IPHONE" "tool-$t" -widget.pendingRoute "$R$t"
 done
+shot "$IPHONE" home -home.favorites mortgage,ledger -home.recents tax,bmi,unit -widget.pendingRoute helingcalc://home
+shot "$IPHONE" home-big -bigMode YES -glass NO -widget.pendingRoute helingcalc://home
+shot "$IPHONE" settings -widget.pendingRoute helingcalc://settings
 shot "$IPHONE" tool-mortgage-big -bigMode YES -widget.pendingRoute "${R}mortgage"
 L=$(landscape_app)
 xcrun simctl install "$IPHONE" "$L"
 shot "$IPHONE" calc-landscape
 boot "$IPAD"
 shot "$IPAD" ipad
-shot "$IPAD" ipad-ledger -widget.pendingRoute "${R}ledger"
+for t in ledger mortgage invest; do shot "$IPAD" "ipad-$t" -widget.pendingRoute "$R$t"; done
+shot "$IPAD" ipad-settings -widget.pendingRoute helingcalc://settings
+shot "$IPAD" ipad-home -widget.pendingRoute helingcalc://home
 xcrun simctl install "$IPAD" "$L"
 shot "$IPAD" ipad-landscape
 ls "$OUT"
