@@ -45,6 +45,8 @@ R="helingcalc://tool/"
 shot "$IPHONE" warmup -widget.pendingRoute "${R}bmi"
 shot "$IPHONE" widgets -widget.pendingRoute helingcalc://widgets
 sleep 5; xcrun simctl io "$IPHONE" screenshot "$OUT/widgets.png" >/dev/null 2>&1
+shot "$IPHONE" history -debug.history YES
+shot "$IPHONE" calc-wiped -screen.clearedAt "<date>2030-01-01T00:00:00Z</date>"
 shot "$IPHONE" timeflow -birthday.date 788918400 -widget.pendingRoute "${R}timeFlow"
 shot "$IPHONE" ledger-new -widget.pendingRoute helingcalc://ledger/new
 for t in ledger deposit energy unitPrice retire birthday mortgage invest aa scientific; do

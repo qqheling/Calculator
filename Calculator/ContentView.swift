@@ -60,7 +60,12 @@ struct ContentView: View {
         }
         .ignoresSafeArea(.keyboard)      // 弹出键盘时不压缩页面，避免被误判成横屏
         .background(AppBackdrop(theme: theme, glass: glass).ignoresSafeArea())
-        .onAppear { engine.decimalPlaces = decimals }
+        .onAppear {
+            engine.decimalPlaces = decimals
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "debug.history") { showHistory = true }   // 截图用
+            #endif
+        }
         .onChange(of: decimals) { engine.decimalPlaces = $0 }
         .sheet(isPresented: $showHistory) {
             HistoryListView(engine: engine)

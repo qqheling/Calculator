@@ -9,6 +9,8 @@ struct HistoryListView: View {
     @State private var noteText = ""
     @State private var exported: ExportedFile?
     @State private var ledgerDraft: LedgerEntry?
+    @State private var confirmClear = false
+    @AppStorage("icloudSync") private var icloudSync = false
 
     private var filtered: [HistoryItem] {
         let all = engine.history.reversed()
@@ -62,11 +64,22 @@ struct HistoryListView: View {
                         .disabled(engine.history.isEmpty)
                         .accessibilityLabel("导出历史记录表格")
                 }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .destructive) { confirmClear = true } label: { Image(systemName: "trash") }
+                        .disabled(engine.history.isEmpty)
+                        .accessibilityLabel("清空历史记录")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
             }
             .shareSheet($exported)
+            .alert("清空全部 \(engine.history.count) 条历史记录？", isPresented: $confirmClear) {
+                Button("清空", role: .destructive) { withAnimation { engine.clearHistory() } }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(icloudSync ? "开启了 iCloud 同步，其他设备上的历史也会被清空，且无法恢复。" : "清空后无法恢复。")
+            }
             .sheet(item: $ledgerDraft) { LedgerEditor(entry: $0) }
             .alert("备注", isPresented: Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } })) {
                 TextField("例如：2 月电费", text: $noteText)
