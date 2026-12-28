@@ -19,6 +19,16 @@ struct Theme: Identifiable, Equatable {
     /// 自定义主题改了颜色后 id 不变，靠它判断需要刷新
     var revision = ""
 
+    /// 工具页里按钮、链接的颜色：运算键颜色和页面底色太接近时，换成看得清的
+    var tint: Color {
+        switch id {
+        case "night": return operatorText
+        case "paper": return Color(hex: 0x8A6A2F)
+        case CustomThemeConfig.themeID: return CustomThemeConfig.load().readableAccent
+        default: return operatorKey
+        }
+    }
+
     static func == (a: Theme, b: Theme) -> Bool { a.id == b.id && a.revision == b.revision }
 
     static let all: [Theme] = [mistBlue, night, sakura, mint, paper, ocean]

@@ -162,6 +162,7 @@ struct AASplitView: View {
                             .monospacedDigit()
                         Text("元").foregroundStyle(.secondary)
                     }
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 }
                 .onDelete { people.remove(atOffsets: $0) }
                 Button {

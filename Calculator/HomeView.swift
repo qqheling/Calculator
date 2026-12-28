@@ -74,7 +74,7 @@ struct HomeView: View {
                 ToolScreen(tool: tool)
             }
         }
-        .tint(theme.operatorKey)
+        .tint(theme.tint)
     }
 
     private var searchBar: some View {

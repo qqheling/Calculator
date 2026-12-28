@@ -33,6 +33,12 @@ struct CustomThemeConfig: Codable, Equatable {
 
     private static func text(on hex: UInt32) -> Color { Color(hex: luminance(hex) > 0.55 ? 0x1C1C1E : 0xFFFFFF) }
 
+    /// 深色页面上太暗、浅色页面上太亮的强调色，退回文字颜色
+    var readableAccent: Color {
+        let dark = Self.luminance(background) <= 0.55, l = Self.luminance(accent)
+        return (dark ? l < 0.3 : l > 0.65) ? Self.text(on: background) : Color(hex: accent)
+    }
+
     var theme: Theme {
         let dark = Self.luminance(background) <= 0.55
         return Theme(

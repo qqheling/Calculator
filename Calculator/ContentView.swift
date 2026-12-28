@@ -45,7 +45,6 @@ struct ContentView: View {
                         engine.record(expression: expr, result: result)
                     }
                     .environment(\.colorScheme, theme.isDarkDisplay ? .dark : .light)
-                    .tint(theme.operatorKey)
                 }
             } else if landscape {
                 // iPad 横屏：左边历史，右边键盘

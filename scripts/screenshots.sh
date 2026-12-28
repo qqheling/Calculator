@@ -18,7 +18,9 @@ shot() { # 设备 名字 启动参数...
   xcrun simctl terminate "$dev" $ID >/dev/null 2>&1
   xcrun simctl launch "$dev" $ID -update.autoCheck NO -history.v1 "$HIST" "$@" >/dev/null || echo "启动失败 $name"
   sleep 4
-  xcrun simctl spawn "$dev" launchctl list | grep -q "$ID" || echo "崩溃 $name"
+  # 先存变量再查：直接接 grep -q 会因管道提前关闭而误报
+  local running; running=$(xcrun simctl spawn "$dev" launchctl list)
+  [[ $running == *"$ID"* ]] || echo "崩溃 $name"
   xcrun simctl io "$dev" screenshot "$OUT/$name.png" >/dev/null 2>&1
 }
 boot() { xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" -b >/dev/null; xcrun simctl install "$1" "$APP"; }
@@ -47,6 +49,11 @@ done
 shot "$IPHONE" home -home.favorites mortgage,ledger -home.recents tax,bmi,unit -widget.pendingRoute helingcalc://home
 shot "$IPHONE" home-big -bigMode YES -glass NO -widget.pendingRoute helingcalc://home
 shot "$IPHONE" settings -widget.pendingRoute helingcalc://settings
+for t in night paper; do
+  shot "$IPHONE" "ledger-$t" -theme $t -widget.pendingRoute "${R}ledger"
+  shot "$IPHONE" "scientific-$t" -theme $t -widget.pendingRoute "${R}scientific"
+done
+shot "$IPHONE" calc-sakura -theme sakura -historyExpanded NO
 shot "$IPHONE" tool-mortgage-big -bigMode YES -widget.pendingRoute "${R}mortgage"
 L=$(landscape_app)
 xcrun simctl install "$IPHONE" "$L"

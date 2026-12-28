@@ -338,6 +338,6 @@ struct BirthdayView: View {
     private func next(_ title: String, _ date: Date, _ today: Date) -> some View {
         let d = BirthMath.gregorian.dateComponents([.day], from: today, to: date).day ?? 0
         let text = date.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN")))
-        return ResultRow(title: title, value: d == 0 ? "\(text)（今天）" : d < 0 ? text : "\(text)（还有 \(d) 天）")
+        return ResultRow(title: title, value: d == 0 ? "\(text)（今天）" : d < 0 ? text : "\(text) · \(d) 天后")
     }
 }

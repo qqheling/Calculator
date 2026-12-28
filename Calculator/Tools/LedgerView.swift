@@ -93,6 +93,7 @@ struct LedgerView: View {
                     Spacer()
                     monthButton("chevron.right", "下个月", by: 1).disabled(isCurrentMonth)
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 ResultRow(title: "支出", value: Fmt.money(expense), emphasized: true)
                 ResultRow(title: "收入", value: Fmt.money(income))
                 ResultRow(title: "结余", value: Fmt.money(income - expense))

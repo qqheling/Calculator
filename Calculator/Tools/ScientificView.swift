@@ -11,6 +11,7 @@ struct ScientificView: View {
     var onResult: ((String, String) -> Void)?
 
     @AppStorage("bigMode") private var bigMode = false
+    @Environment(\.appTheme) private var theme
     @AppStorage("sci.degrees") private var degrees = true
     @State private var pieces: [String] = []
     @State private var result: String?
@@ -98,7 +99,7 @@ struct ScientificView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.6)
                                 .frame(maxWidth: .infinity, minHeight: wide ? 40 : 46)
-                                .foregroundStyle(k == "=" ? Color.white : (isOperator(k) ? Color.accentColor : Color.primary))
+                                .foregroundStyle(k == "=" ? theme.operatorText : (isOperator(k) ? theme.tint : Color.primary))
                                 .background(background(for: k), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -113,8 +114,8 @@ struct ScientificView: View {
     private func isOperator(_ k: String) -> Bool { ["+", "−", "×", "÷", "^", "AC", "⌫"].contains(k) }
 
     private func background(for k: String) -> Color {
-        if k == "=" { return .accentColor }
-        if k == "2nd" && inverse { return Color.accentColor.opacity(0.3) }
+        if k == "=" { return theme.operatorKey }
+        if k == "2nd" && inverse { return theme.tint.opacity(0.3) }
         if isDigit(k) { return Color(.secondarySystemBackground) }
         return Color(.tertiarySystemFill)
     }
