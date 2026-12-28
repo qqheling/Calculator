@@ -1,0 +1,13 @@
+{
+  "tag_name": "v1.8",
+  "html_url": "https://github.com/qqheling/Calculator/releases/tag/v1.8",
+  "body": "下载 `Calculator-unsigned.ipa`，用自己的证书签名后安装。\n\n### 本次更新\n- 新工具「时光流年」：今天、本周、本月、今年走到哪了，离下次放假还有几天\n- 新小组件：时光流年、本月支出、倒数日，桌面和锁屏都能放\n- 「本月支出」中号小组件可以直接记一笔\n- 计算页新增一键清屏按钮：只清屏幕，不删历史，点左边的箭头可以找回来\n- 历史记录页新增清空按钮（会先确认）\n- 「倒数日」小组件可以长按编辑，直接填日期\n\n### 功能\n- **计算页**：算式输入、括号、百分号、实时预览；历史记录可搜索、加备注、编辑；6 套主题（可跟随系统深浅色）、液态玻璃效果（iOS 26+）\n- **29 个工具**：时光流年、记账小本、存款利息、油耗电费、单价比较、退休年龄、年龄生日、科学、草稿本、扫描求和、分数、货币、单位转换、进制、亲戚称呼、万能公式、大写金额、BMI、房贷（含组合贷、提前还款）、个税（含年终奖）、理财、小费、日期（法定节假日、农历、倒数日）、时间计算、AA 分账、折扣叠加、尺码对照、随机抽签\n- **系统集成**：桌面/锁屏小组件、控制中心按钮（iOS 18+）、快捷指令与 Siri\n\n### 签名须知\n| 部分 | Bundle ID |\n|---|---|\n| App | `com.cjh.calculator` |\n| 小组件扩展 | `com.cjh.calculator.widget` |\n\n- 小组件显示最近结果、本月支出和 App 里的倒数日，需要两者都开启 App Group `group.com.cjh.calculator`\n- iCloud 同步历史需要 App 开启 iCloud（Key-Value 存储）\n- 最低系统 iOS 16；小组件需要 iOS 18\n\n\n",
+  "assets": [
+    {
+      "name": "Calculator-1.8.ipa",
+      "size": 1592961,
+      "digest": "sha256:a3e802a07edf5c8bdd892295b81d244b7d14d65c27e2c31b0824f67cd487ed7c",
+      "browser_download_url": "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/Calculator-1.8.ipa"
+    }
+  ]
+}
