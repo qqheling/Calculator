@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(WidgetKit)
+#if canImport(WidgetKit) && os(iOS)
 import WidgetKit
 #endif
 
@@ -21,7 +21,7 @@ enum WidgetBridge {
         if let data = try? JSONEncoder().encode(last) {
             defaults.set(data, forKey: "widget.last")
         }
-        #if canImport(WidgetKit)
+        #if canImport(WidgetKit) && os(iOS)
         WidgetCenter.shared.reloadAllTimelines()
         #endif
     }

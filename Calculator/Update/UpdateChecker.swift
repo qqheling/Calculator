@@ -22,7 +22,11 @@ final class UpdateChecker: ObservableObject {
     static let autoDownloadKey = "update.autoDownload"
     private let lastCheckKey = "update.lastCheck"
     private let skippedKey = "update.skipped"
-    private let endpoint = URL(string: "https://api.github.com/repos/qqheling/Calculator/releases/latest")!
+    /// 依次尝试：GitHub 官方接口、jsDelivr 上的备用副本
+    private let endpoints = [
+        URL(string: "https://api.github.com/repos/qqheling/Calculator/releases/latest")!,
+        URL(string: ReleaseInfo.mirrorBase + "latest.json")!,
+    ]
     private let defaults = UserDefaults.standard
 
     var currentVersion: String {
@@ -51,17 +55,8 @@ final class UpdateChecker: ObservableObject {
     func check() async {
         guard status != .checking, !downloading else { return }
         status = .checking
-        do {
-            var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 403 || code == 429 {
-                status = .failed("查询太频繁，请稍后再试")
-                return
-            }
-            guard code == 200 else { throw URLError(.badServerResponse) }
-            let release = try JSONDecoder().decode(ReleaseInfo.self, from: data)
+        for endpoint in endpoints {
+            guard let release = try? await fetch(endpoint) else { continue }
             defaults.set(Date().timeIntervalSince1970, forKey: lastCheckKey)
             downloadError = nil
             if ReleaseInfo.isNewer(release.version, than: currentVersion) {
@@ -73,9 +68,16 @@ final class UpdateChecker: ObservableObject {
                 try? FileManager.default.removeItem(at: folder)
                 status = .upToDate
             }
-        } catch {
-            status = .failed("无法连接 GitHub，请检查网络后重试")
+            return
         }
+        status = .failed("连不上更新服务器，请检查网络后重试")
+    }
+
+    private func fetch(_ endpoint: URL) async throws -> ReleaseInfo {
+        let request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(ReleaseInfo.self, from: data)
     }
 
     func download(_ release: ReleaseInfo) async {
@@ -87,23 +89,27 @@ final class UpdateChecker: ObservableObject {
         downloading = true
         downloadError = nil
         defer { downloading = false }
-        do {
-            let (temp, response) = try await URLSession.shared.download(from: ipa.browser_download_url)
-            defer { try? FileManager.default.removeItem(at: temp) }
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            let data = try Data(contentsOf: temp)
+        var badFile = false
+        for url in release.downloadURLs {
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
             guard data.count == ipa.size, Self.matches(data, digest: ipa.digest) else {
-                downloadError = "安装包校验失败，请重新下载"
-                return
+                badFile = true
+                continue
             }
-            try? FileManager.default.removeItem(at: folder)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = localFile(for: release)
-            try data.write(to: file, options: .atomic)
-            fileURL = file
-        } catch {
-            downloadError = "下载失败，请检查网络后重试"
+            do {
+                try? FileManager.default.removeItem(at: folder)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = localFile(for: release)
+                try data.write(to: file, options: .atomic)
+                fileURL = file
+            } catch {
+                downloadError = "保存安装包失败，请检查手机剩余空间"
+            }
+            return
         }
+        downloadError = badFile ? "安装包校验失败，请重新下载" : "下载失败，请检查网络后重试"
     }
 
     func skip(_ release: ReleaseInfo) {

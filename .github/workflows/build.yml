@@ -24,10 +24,12 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Test update logic
+      # 计算核心、各工具算法和更新逻辑的测试，不通过就不编译
+      - name: Test calculations
         run: |
-          swiftc Calculator/Update/ReleaseInfo.swift Tests/main.swift -o "$RUNNER_TEMP/update-tests"
-          "$RUNNER_TEMP/update-tests"
+          swiftc -swift-version 5 Calculator/Logic/*.swift Calculator/CalculatorEngine.swift Shared/WidgetBridge.swift \
+            Calculator/Update/ReleaseInfo.swift Tests/*.swift -o "$RUNNER_TEMP/tests"
+          "$RUNNER_TEMP/tests"
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -72,4 +74,22 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" build/Calculator-unsigned.ipa --generate-notes || gh release upload "${{ github.ref_name }}" build/Calculator-unsigned.ipa --clobber
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" build/Calculator-unsigned.ipa --title "荷凌计算器 $TAG" --notes-file release-notes.md \
+            || gh release upload "$TAG" build/Calculator-unsigned.ipa --clobber
+
+      # App 的备用更新线路：安装包和版本信息放到 dist 分支，经 jsDelivr 访问
+      - name: Publish update mirror
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/make-mirror.py "$TAG" build/Calculator-unsigned.ipa release-notes.md build/dist
+          cd build/dist
+          git init -q -b dist
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Update mirror for $TAG"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" dist
+          curl -fsS "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@dist/latest.json" || true

@@ -7,6 +7,8 @@ struct HistoryListView: View {
     @State private var search = ""
     @State private var noteTarget: HistoryItem?
     @State private var noteText = ""
+    @State private var exported: ExportedFile?
+    @State private var ledgerDraft: LedgerEntry?
 
     private var filtered: [HistoryItem] {
         let all = engine.history.reversed()
@@ -55,10 +57,17 @@ struct HistoryListView: View {
             .navigationTitle("历史记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { export() } label: { Image(systemName: "square.and.arrow.up") }
+                        .disabled(engine.history.isEmpty)
+                        .accessibilityLabel("导出历史记录表格")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
             }
+            .shareSheet($exported)
+            .sheet(item: $ledgerDraft) { LedgerEditor(entry: $0) }
             .alert("备注", isPresented: Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } })) {
                 TextField("例如：2 月电费", text: $noteText)
                 Button("保存") { if let t = noteTarget { engine.setNote(noteText, for: t) } }
@@ -67,6 +76,15 @@ struct HistoryListView: View {
                 Text(noteTarget?.line ?? "")
             }
         }
+    }
+
+    private func export() {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        exported = ExportedFile.csv(name: "计算历史", header: ["时间", "算式", "结果", "备注"], rows: engine.history.map {
+            [$0.date.map(f.string) ?? "", $0.expression, $0.result, $0.note ?? ""]
+        })
     }
 
     private func row(_ item: HistoryItem) -> some View {
@@ -83,6 +101,9 @@ struct HistoryListView: View {
                 noteText = item.note ?? ""
                 noteTarget = item
             } label: { Label(item.note == nil ? "添加备注" : "修改备注", systemImage: "note.text") }
+            if let draft = LedgerEntry(from: item) {
+                Button { ledgerDraft = draft } label: { Label("记一笔", systemImage: "book.closed") }
+            }
             Button {
                 UIPasteboard.general.string = item.result
             } label: { Label("复制结果", systemImage: "doc.on.doc") }

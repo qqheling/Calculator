@@ -109,7 +109,7 @@ struct UpdateSettingsSection: View {
         } header: {
             Text("更新")
         } footer: {
-            Text("从 GitHub 获取新版本。安装包下载好后，需要用签名工具签名安装。")
+            Text("从 GitHub 获取新版本，连不上时自动换备用线路。安装包下载好后，需要用签名工具签名安装。")
         }
     }
 

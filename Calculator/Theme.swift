@@ -13,12 +13,20 @@ struct Theme: Identifiable, Equatable {
     let divider: Color
     /// 状态栏用浅色还是深色文字
     let isDarkDisplay: Bool
+    /// 背景照片（只有自定义主题有）
+    var photo: String? = nil
+    var photoDim = 0.0
+    /// 自定义主题改了颜色后 id 不变，靠它判断需要刷新
+    var revision = ""
 
-    static func == (a: Theme, b: Theme) -> Bool { a.id == b.id }
+    static func == (a: Theme, b: Theme) -> Bool { a.id == b.id && a.revision == b.revision }
 
     static let all: [Theme] = [mistBlue, night, sakura, mint, paper, ocean]
 
-    static func named(_ id: String) -> Theme { all.first { $0.id == id } ?? mistBlue }
+    static func named(_ id: String) -> Theme {
+        if id == CustomThemeConfig.themeID { return CustomThemeConfig.load().theme }
+        return all.first { $0.id == id } ?? mistBlue
+    }
 
     /// 默认：深灰显示区 + 浅灰数字键 + 雾蓝运算键
     static let mistBlue = Theme(

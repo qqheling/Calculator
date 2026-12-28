@@ -14,6 +14,10 @@ struct SettingsView: View {
     @AppStorage("icloudSync") private var icloudSync = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appTheme) private var currentTheme
+    @AppStorage(CustomThemeConfig.storageKey) private var customTheme = ""
+    @AppStorage("bigMode") private var bigMode = false
+    @AppStorage(Speaker.keysKey) private var speakKeys = false
+    @AppStorage(Speaker.resultKey) private var speakResult = false
     @State private var confirmClear = false
     @State private var pickingFor: ThemeSlot = .main
 
@@ -42,14 +46,18 @@ struct SettingsView: View {
                         .pickerStyle(.segmented)
                     }
                     LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(Theme.all) { theme in
+                        ForEach(Theme.all + [CustomThemeConfig.load(customTheme).theme]) { theme in
                             ThemeSwatch(theme: theme, selected: theme.id == selectedID)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(theme.name + "主题")
+                                .accessibilityAddTraits(theme.id == selectedID ? [.isButton, .isSelected] : .isButton)
                                 .onTapGesture {
                                     withAnimation(.easeInOut(duration: 0.2)) { select(theme) }
                                 }
                         }
                     }
                     .padding(.vertical, 6)
+                    NavigationLink("编辑自定义主题") { CustomThemeEditor() }
                 } header: {
                     Text("主题")
                 } footer: {
@@ -64,6 +72,16 @@ struct SettingsView: View {
                     Text("外观")
                 } footer: {
                     Text("iOS 26 及以上使用系统 Liquid Glass，按键按下时有弹性高光；关闭后恢复平铺按键。")
+                }
+
+                Section {
+                    Toggle("大字模式", isOn: $bigMode)
+                    Toggle("朗读按键", isOn: $speakKeys)
+                    Toggle("朗读结果", isOn: $speakResult)
+                } header: {
+                    Text("长辈模式")
+                } footer: {
+                    Text("大字模式放大数字、按键和各工具的文字。朗读在手机静音时也会出声。")
                 }
 
                 Section {
@@ -94,7 +112,7 @@ struct SettingsView: View {
                 } header: {
                     Text("历史")
                 } footer: {
-                    Text("iCloud 同步需要签名时为 App 开启 iCloud（Key-Value 存储）能力，否则开关不起作用。\n点历史记录可把结果接到当前算式里，长按可编辑算式、加备注、复制或删除。长按 ← 清空当前算式。")
+                    Text("iCloud 同步需要签名时为 App 开启 iCloud（Key-Value 存储）能力，否则开关不起作用。\n点历史记录可把结果接到当前算式里，长按可编辑算式、加备注、复制或删除。长按 ← 清空当前算式。手机横过来是科学计算器，算出的结果同样记进历史。")
                 }
 
                 UpdateSettingsSection(updater: updater)
@@ -142,7 +160,7 @@ struct SettingsView: View {
 }
 
 /// 主题小样：上半显示区，下半两种按键
-private struct ThemeSwatch: View {
+struct ThemeSwatch: View {
     let theme: Theme
     let selected: Bool
 

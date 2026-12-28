@@ -1,64 +1,7 @@
+import Charts
 import SwiftUI
 
 // MARK: - 房贷（商业 / 公积金 / 组合 + 提前还款）
-
-enum RepayMethod: String, CaseIterable { case annuity = "等额本息", linear = "等额本金" }
-
-struct LoanRow: Identifiable {
-    let id: Int
-    var payment, principal, interest, remaining: Double
-}
-
-enum LoanMath {
-    /// 生成还款计划。linearPrincipal：等额本金时每月固定还的本金（缩短年限时沿用原值）
-    static func schedule(principal p: Double, monthlyRate i: Double, months n: Int,
-                         method: RepayMethod, linearPrincipal: Double? = nil) -> [LoanRow] {
-        guard p > 0, n > 0 else { return [] }
-        var rows: [LoanRow] = []
-        var remaining = p
-        switch method {
-        case .annuity:
-            let m = i == 0 ? p / Double(n) : p * i * pow(1 + i, Double(n)) / (pow(1 + i, Double(n)) - 1)
-            for k in 1...n {
-                let interest = remaining * i
-                let principal = min(m - interest, remaining)
-                remaining = max(remaining - principal, 0)
-                rows.append(LoanRow(id: k, payment: principal + interest, principal: principal, interest: interest, remaining: remaining))
-            }
-        case .linear:
-            let pp = linearPrincipal ?? p / Double(n)
-            var k = 0
-            while remaining > 0.005 && k < 1200 {
-                k += 1
-                let interest = remaining * i
-                let principal = min(pp, remaining)
-                remaining -= principal
-                rows.append(LoanRow(id: k, payment: principal + interest, principal: principal, interest: interest, remaining: max(remaining, 0)))
-            }
-        }
-        return rows
-    }
-
-    /// 等额本息保持月供不变时，还清 p 需要的期数
-    static func monthsToRepay(principal p: Double, monthlyRate i: Double, payment m: Double) -> Int? {
-        guard p > 0 else { return 0 }
-        if i == 0 { return Int((p / m).rounded(.up)) }
-        let x = 1 - p * i / m
-        guard x > 0 else { return nil }
-        return Int((-log(x) / log(1 + i)).rounded(.up))
-    }
-
-    /// 把几笔贷款的计划按期相加（组合贷）
-    static func combine(_ a: [LoanRow], _ b: [LoanRow]) -> [LoanRow] {
-        let n = max(a.count, b.count)
-        return (0..<n).map { k in
-            let x = k < a.count ? a[k] : LoanRow(id: k + 1, payment: 0, principal: 0, interest: 0, remaining: 0)
-            let y = k < b.count ? b[k] : LoanRow(id: k + 1, payment: 0, principal: 0, interest: 0, remaining: 0)
-            return LoanRow(id: k + 1, payment: x.payment + y.payment, principal: x.principal + y.principal,
-                           interest: x.interest + y.interest, remaining: x.remaining + y.remaining)
-        }
-    }
-}
 
 struct MortgageView: View {
     private enum Kind: String, CaseIterable { case commercial = "商业贷款", fund = "公积金", combo = "组合贷款" }
@@ -72,6 +15,7 @@ struct MortgageView: View {
     @AppStorage("loan.years") private var years = 30
     @State private var method: RepayMethod = .annuity
     @State private var showSchedule = false
+    @State private var exported: ExportedFile?
 
     @State private var showPrepay = false
     @State private var paidMonths = "24"
@@ -141,9 +85,18 @@ struct MortgageView: View {
                     ResultRow(title: "还款总额", value: Fmt.money(principal + totalInterest))
                 }
 
+                Section("每年还的本金和利息") { yearChart(rows) }
+
                 prepaySection
 
                 Section {
+                    Button {
+                        exported = ExportedFile.csv(
+                            name: "还款明细", header: ["期数", "月供", "本金", "利息", "剩余本金"],
+                            rows: rows.map { r in
+                                ["\(r.id)"] + [r.payment, r.principal, r.interest, r.remaining].map { String(format: "%.2f", $0) }
+                            })
+                    } label: { Label("导出还款明细表格", systemImage: "square.and.arrow.up") }
                     DisclosureGroup("还款明细（\(rows.count) 期）", isExpanded: $showSchedule) {
                         ForEach(rows) { row in
                             VStack(alignment: .leading, spacing: 4) {
@@ -169,6 +122,34 @@ struct MortgageView: View {
             }
         }
         .keyboardDoneButton()
+        .shareSheet($exported)
+    }
+
+    private struct YearBar: Identifiable {
+        let year: Int
+        let kind: String
+        let amount: Double
+        var id: String { "\(year)\(kind)" }
+    }
+
+    private func yearChart(_ rows: [LoanRow]) -> some View {
+        var bars: [YearBar] = []
+        for start in stride(from: 0, to: rows.count, by: 12) {
+            let part = rows[start..<min(start + 12, rows.count)]
+            let year = start / 12 + 1
+            bars.append(YearBar(year: year, kind: "本金", amount: part.reduce(0) { $0 + $1.principal } / 10_000))
+            bars.append(YearBar(year: year, kind: "利息", amount: part.reduce(0) { $0 + $1.interest } / 10_000))
+        }
+        return Chart(bars) { b in
+            BarMark(x: .value("年", b.year), y: .value("万元", b.amount))
+                .foregroundStyle(by: .value("类型", b.kind))
+        }
+        .chartForegroundStyleScale(["本金": Color.blue, "利息": Color.orange])
+        .chartXAxisLabel("第几年")
+        .chartYAxisLabel("万元")
+        .frame(height: 200)
+        .padding(.vertical, 6)
+        .accessibilityLabel("每年还款的本金和利息柱状图")
     }
 
     // MARK: 提前还款
@@ -268,30 +249,6 @@ struct TaxView: View {
     @AppStorage("tax.unemploy") private var unemploy = "0.5"
     @AppStorage("tax.fund") private var fund = "12"
 
-    private static let threshold = 5000.0
-    /// 年度综合所得税率表：(累计应纳税所得额上限, 税率, 速算扣除数)
-    private static let annualBrackets: [(Double, Double, Double)] = [
-        (36_000, 0.03, 0), (144_000, 0.10, 2_520), (300_000, 0.20, 16_920), (420_000, 0.25, 31_920),
-        (660_000, 0.30, 52_920), (960_000, 0.35, 85_920), (.infinity, 0.45, 181_920),
-    ]
-    /// 年终奖单独计税用的月度税率表（按 奖金 ÷ 12 找税率）
-    private static let monthlyBrackets: [(Double, Double, Double)] = [
-        (3_000, 0.03, 0), (12_000, 0.10, 210), (25_000, 0.20, 1_410), (35_000, 0.25, 2_660),
-        (55_000, 0.30, 4_410), (80_000, 0.35, 7_160), (.infinity, 0.45, 15_160),
-    ]
-
-    static func annualTax(_ taxable: Double) -> Double {
-        guard taxable > 0 else { return 0 }
-        let b = annualBrackets.first { taxable <= $0.0 }!
-        return taxable * b.1 - b.2
-    }
-
-    static func bonusTaxSeparate(_ bonus: Double) -> Double {
-        guard bonus > 0 else { return 0 }
-        let b = monthlyBrackets.first { bonus / 12 <= $0.0 }!
-        return bonus * b.1 - b.2
-    }
-
     private var insuranceAmount: Double {
         if byRatio {
             let b = base.number ?? salary.number ?? 0
@@ -308,7 +265,7 @@ struct TaxView: View {
     }
 
     private var monthlyDeduction: Double {
-        Self.threshold + insuranceAmount + (special.number ?? 0) + (other.number ?? 0)
+        TaxMath.threshold + insuranceAmount + (special.number ?? 0) + (other.number ?? 0)
     }
 
     private var months: [Month]? {
@@ -317,7 +274,7 @@ struct TaxView: View {
         var paid = 0.0
         return (1...12).map { k in
             let cumulative = max(Double(k) * (s - monthlyDeduction), 0)
-            let due = max(Self.annualTax(cumulative) - paid, 0)
+            let due = max(TaxMath.annualTax(cumulative) - paid, 0)
             paid += due
             return Month(id: k, tax: due, net: s - ins - due)
         }
@@ -373,8 +330,8 @@ struct TaxView: View {
                 NumberField(title: "全年一次性奖金", text: $bonus, unit: "元")
                 if let b = bonus.number, b > 0 {
                     let annualTaxable = max(((salary.number ?? 0) - monthlyDeduction) * 12, 0)
-                    let separate = Self.bonusTaxSeparate(b)
-                    let merged = Self.annualTax(annualTaxable + b) - Self.annualTax(annualTaxable)
+                    let separate = TaxMath.bonusTaxSeparate(b)
+                    let merged = TaxMath.annualTax(annualTaxable + b) - TaxMath.annualTax(annualTaxable)
                     ResultRow(title: "单独计税", value: Fmt.money(separate))
                     ResultRow(title: "并入综合所得", value: Fmt.money(merged))
                     ResultRow(title: separate <= merged ? "推荐：单独计税" : "推荐：并入综合所得",

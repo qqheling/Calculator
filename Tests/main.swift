@@ -1,28 +1,28 @@
 import Foundation
 
-// CI 里与 ReleaseInfo.swift 一起编译运行，检查版本比较和接口解析
+// CI 每次编译前运行：计算核心、各工具算法、更新逻辑。有一项不对就不出安装包。
+var failures = 0
+var passed = 0
+
 func expect(_ ok: Bool, _ name: String) {
-    guard ok else { print("FAIL: \(name)"); exit(1) }
-    print("ok: \(name)")
+    if ok { passed += 1 } else { failures += 1; print("FAIL: \(name)") }
+}
+func equal<T: Equatable>(_ got: T, _ want: T, _ name: String) {
+    if got == want { passed += 1 } else { failures += 1; print("FAIL: \(name)：得到 \(got)，应为 \(want)") }
+}
+func near(_ got: Double?, _ want: Double, _ name: String, tolerance: Double = 0.005) {
+    guard let got, abs(got - want) <= tolerance else {
+        failures += 1
+        print("FAIL: \(name)：得到 \(got.map { "\($0)" } ?? "nil")，应为 \(want)")
+        return
+    }
+    passed += 1
 }
 
-expect(ReleaseInfo.isNewer("1.5.1", than: "1.5"), "1.5.1 > 1.5")
-expect(ReleaseInfo.isNewer("1.10", than: "1.9"), "1.10 > 1.9")
-expect(!ReleaseInfo.isNewer("1.5", than: "1.5.0"), "1.5 == 1.5.0")
-expect(!ReleaseInfo.isNewer("1.5.1", than: "1.6"), "1.5.1 < 1.6")
+try testEngine()
+testTools()
+testLife()
+try testUpdate()
 
-func release(_ url: String, _ body: String) throws -> ReleaseInfo {
-    let json: [String: Any] = [
-        "tag_name": "v1.6", "body": body, "draft": false,
-        "html_url": "https://github.com/qqheling/Calculator/releases/tag/v1.6",
-        "assets": [["name": "Calculator-unsigned.ipa", "size": 3, "digest": NSNull(), "browser_download_url": url]],
-    ]
-    return try JSONDecoder().decode(ReleaseInfo.self, from: JSONSerialization.data(withJSONObject: json))
-}
-
-let good = try release("https://github.com/a/b.ipa", "## 标题\r\n说明\r\n### 本次更新\r\n- 甲\r\n- 乙\r\n\r\n### 功能\r\n- 丙")
-expect(good.version == "1.6", "去掉 v 前缀")
-expect(good.ipa != nil, "找到 IPA")
-expect(good.notes == "• 甲\n• 乙", "只取本次更新")
-expect(try release("https://example.com/b.ipa", "x").ipa == nil, "拒绝非 GitHub 地址")
-expect(try release("https://github.com/b.ipa", "全文").notes == "全文", "没有本次更新时用全文")
+print("通过 \(passed) 项，失败 \(failures) 项")
+exit(failures == 0 ? 0 : 1)

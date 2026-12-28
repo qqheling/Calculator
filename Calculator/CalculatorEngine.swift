@@ -200,11 +200,8 @@ final class CalculatorEngine: ObservableObject {
             return
         }
         let result = format(value)
-        history.append(HistoryItem(expression: expr, result: result))
-        if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
+        append(HistoryItem(expression: expr, result: result))
         lastResult = result
-        saveHistory()
-        WidgetBridge.saveLast(expression: expr, result: result)
         expression = ""
         justEvaluated = true
     }
@@ -216,7 +213,30 @@ final class CalculatorEngine: ObservableObject {
         expression = number
     }
 
+    /// 粘贴外面复制来的算式；认不出来时给出提示并返回 false，原算式不变
+    @discardableResult
+    func paste(_ text: String) -> Bool {
+        guard let expr = ExpressionPaste.normalize(text) else {
+            errorMessage = "剪贴板里没有能计算的算式"
+            return false
+        }
+        load(number: expr)
+        return true
+    }
+
     // MARK: - 历史
+
+    /// 其他页面（横屏科学计算）算出的结果也记进历史
+    func record(expression: String, result: String) {
+        append(HistoryItem(expression: expression, result: result))
+    }
+
+    private func append(_ item: HistoryItem) {
+        history.append(item)
+        if history.count > Self.historyLimit { history.removeFirst(history.count - Self.historyLimit) }
+        saveHistory()
+        WidgetBridge.saveLast(expression: item.expression, result: item.result)
+    }
 
     /// 点历史记录：把结果接到当前算式里
     func use(_ item: HistoryItem) {
@@ -253,7 +273,12 @@ final class CalculatorEngine: ObservableObject {
     func edit(_ item: HistoryItem) {
         errorMessage = nil
         justEvaluated = false
-        expression = item.expression
+        // 横屏科学计算的算式（含函数等）这里编辑不了，改为取它的结果
+        if case .failure(.malformed) = Self.evaluate(item.expression) {
+            expression = item.result
+        } else {
+            expression = item.expression
+        }
     }
 
     func setNote(_ note: String, for item: HistoryItem) {

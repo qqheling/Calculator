@@ -45,6 +45,9 @@ struct RootView: View {
     @AppStorage("theme.followSystem") private var followSystem = false
     @AppStorage("theme.light") private var lightID = Theme.paper.id
     @AppStorage("theme.dark") private var darkID = Theme.mistBlue.id
+    /// 只为了在自定义主题改动时刷新界面
+    @AppStorage(CustomThemeConfig.storageKey) private var customTheme = ""
+    @AppStorage("bigMode") private var bigMode = false
     @State private var showSettings = false
 
     private var engine: CalculatorEngine { router.engine }
@@ -54,10 +57,8 @@ struct RootView: View {
 
     /// 跟随系统时按系统深浅色选主题，否则用固定主题
     private var theme: Theme {
-        if followSystem {
-            return Theme.named(systemScheme == .dark ? darkID : lightID)
-        }
-        return Theme.named(themeID)
+        let id = followSystem ? (systemScheme == .dark ? darkID : lightID) : themeID
+        return id == CustomThemeConfig.themeID ? CustomThemeConfig.load(customTheme).theme : Theme.named(id)
     }
 
     var body: some View {
@@ -77,6 +78,7 @@ struct RootView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(engine: engine, updater: updater)
                 .environment(\.appTheme, theme)
+                .bigTextIfNeeded(bigMode)
         }
         // 设置页开着时不弹，设置页里会直接显示新版本
         .sheet(item: Binding(get: { showSettings ? nil : updater.prompt }, set: { updater.prompt = $0 })) { release in
@@ -122,6 +124,7 @@ struct TopBar: View {
                 }
                 .buttonStyle(.plain)
                 .modifier(GlassIfEnabled(enabled: glass, tint: nil, shape: Circle()))
+                .accessibilityLabel("设置")
             }
         }
         .frame(height: 48)
@@ -140,6 +143,7 @@ struct TopBar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(tab == value ? .isSelected : [])
     }
 }
 
@@ -149,7 +153,17 @@ struct AppBackdrop: View {
     let glass: Bool
 
     var body: some View {
-        if glass {
+        if let name = theme.photo, let photo = ThemePhoto.image(name) {
+            GeometryReader { g in
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: g.size.width, height: g.size.height)
+                    .clipped()
+                    .overlay(theme.displayBackground.opacity(theme.photoDim))
+            }
+            .accessibilityHidden(true)
+        } else if glass {
             GeometryReader { g in
                 let w = g.size.width, h = g.size.height
                 ZStack {

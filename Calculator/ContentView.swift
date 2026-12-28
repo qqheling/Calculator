@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var showHistory = false
     @State private var noteTarget: HistoryItem?
     @State private var noteText = ""
+    @State private var ledgerDraft: LedgerEntry?
+    @AppStorage("bigMode") private var bigMode = false
 
     @Environment(\.appTheme) private var theme
 
@@ -33,37 +35,65 @@ struct ContentView: View {
             // geo 在安全区内：上面让出状态栏/灵动岛，下面让出 Home 条
             let insets = geo.safeAreaInsets
             let fullH = geo.size.height + insets.top + insets.bottom
-            let keypadH = fullH * 0.56
+            let landscape = geo.size.width > geo.size.height
 
-            VStack(spacing: 0) {
-                display
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(glass ? Color.clear : theme.displayBackground)
-
-                if glass {
-                    keypad(width: geo.size.width, height: keypadH - insets.bottom, bottomExtension: 0)
-                        .frame(height: keypadH - insets.bottom)
-                } else {
-                    // 平铺风格：键盘一直铺到屏幕底边
-                    keypad(width: geo.size.width, height: keypadH, bottomExtension: insets.bottom)
-                        .frame(height: keypadH)
-                        .padding(.bottom, -insets.bottom)
+            if landscape && geo.size.height < 500 {
+                // 手机横屏：科学计算器
+                VStack(spacing: 0) {
+                    TopBar(tab: $tab, openSettings: openSettings)
+                    ScientificView(wide: true, seed: engine.expression) { expr, result in
+                        engine.record(expression: expr, result: result)
+                    }
+                    .environment(\.colorScheme, theme.isDarkDisplay ? .dark : .light)
+                    .tint(theme.operatorKey)
                 }
+            } else if landscape {
+                // iPad 横屏：左边历史，右边键盘
+                let keypadW = min(geo.size.width * 0.5, 620)
+                HStack(spacing: 0) {
+                    display.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    keypad(width: keypadW, height: geo.size.height, bottomExtension: 0)
+                        .frame(width: keypadW, height: geo.size.height)
+                }
+            } else {
+                portrait(geo.size.width, keypadH: fullH * (bigMode ? 0.62 : 0.56), bottomInset: insets.bottom)
             }
         }
+        .ignoresSafeArea(.keyboard)      // 弹出键盘时不压缩页面，避免被误判成横屏
         .background(AppBackdrop(theme: theme, glass: glass).ignoresSafeArea())
         .onAppear { engine.decimalPlaces = decimals }
         .onChange(of: decimals) { engine.decimalPlaces = $0 }
         .sheet(isPresented: $showHistory) {
             HistoryListView(engine: engine)
                 .environment(\.appTheme, theme)
+                .bigTextIfNeeded(bigMode)
         }
+        .sheet(item: $ledgerDraft) { LedgerEditor(entry: $0) }
         .alert("备注", isPresented: Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } })) {
             TextField("例如：2 月电费", text: $noteText)
             Button("保存") { if let t = noteTarget { engine.setNote(noteText, for: t) } }
             Button("取消", role: .cancel) {}
         } message: {
             Text(noteTarget?.line ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func portrait(_ width: CGFloat, keypadH: CGFloat, bottomInset: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            display
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(glass || theme.photo != nil ? Color.clear : theme.displayBackground)
+
+            if glass {
+                keypad(width: width, height: keypadH - bottomInset, bottomExtension: 0)
+                    .frame(height: keypadH - bottomInset)
+            } else {
+                // 平铺风格：键盘一直铺到屏幕底边
+                keypad(width: width, height: keypadH, bottomExtension: bottomInset)
+                    .frame(height: keypadH)
+                    .padding(.bottom, -bottomInset)
+            }
         }
     }
 
@@ -99,7 +129,10 @@ struct ContentView: View {
                 roundButton(systemName: "chevron.down", size: 16, rotation: historyExpanded ? 0 : 180) {
                     withAnimation(.easeInOut(duration: 0.2)) { historyExpanded.toggle() }
                 }
+                .accessibilityLabel(historyExpanded ? "收起历史" : "展开历史")
                 Spacer()
+                roundButton(systemName: "doc.on.clipboard", size: 16) { paste() }
+                    .accessibilityLabel("粘贴算式")
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
@@ -131,12 +164,12 @@ struct ContentView: View {
         VStack(alignment: .trailing, spacing: 0) {
             if let note = item.note {
                 Text(note)
-                    .font(.system(size: 13))
+                    .font(.system(size: bigMode ? 18 : 13))
                     .foregroundStyle(theme.secondaryText)
                     .lineLimit(1)
             }
             Text(item.line)
-                .font(.system(size: 30, weight: .regular))
+                .font(.system(size: bigMode ? 38 : 30, weight: .regular))
                 .foregroundStyle(theme.displayText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
@@ -146,6 +179,10 @@ struct ContentView: View {
                 engine.use(item)
                 feedback()
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel((item.note.map { $0 + "，" } ?? "") + SpeechText.expression(item.expression) + SpeechText.result(item.result))
+            .accessibilityHint("轻点两下使用这个结果")
+            .accessibilityAddTraits(.isButton)
             .contextMenu {
                 Button {
                     UIPasteboard.general.string = item.result
@@ -160,6 +197,9 @@ struct ContentView: View {
                     noteText = item.note ?? ""
                     noteTarget = item
                 } label: { Label(item.note == nil ? "添加备注" : "修改备注", systemImage: "note.text") }
+                if let draft = LedgerEntry(from: item) {
+                    Button { ledgerDraft = draft } label: { Label("记一笔", systemImage: "book.closed") }
+                }
                 Button(role: .destructive) {
                     withAnimation { engine.delete(item) }
                 } label: { Label("删除这条", systemImage: "trash") }
@@ -172,23 +212,47 @@ struct ContentView: View {
         if !engine.justEvaluated || engine.errorMessage != nil {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(engine.expression.isEmpty ? "0" : engine.expression)
-                    .font(.system(size: 38, weight: .medium))
+                    .font(.system(size: bigMode ? 54 : 38, weight: .medium))
                     .foregroundStyle(theme.displayText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.35)
                 if let error = engine.errorMessage {
                     Text(error)
-                        .font(.system(size: 20))
+                        .font(.system(size: bigMode ? 26 : 20))
                         .foregroundStyle(Color(hex: 0xE5484D))
                 } else if let preview = engine.preview {
                     Text("=" + preview)
-                        .font(.system(size: 22))
+                        .font(.system(size: bigMode ? 32 : 22))
                         .foregroundStyle(theme.secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                 }
             }
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button { paste() } label: { Label("粘贴算式", systemImage: "doc.on.clipboard") }
+                if !engine.expression.isEmpty {
+                    Button {
+                        UIPasteboard.general.string = engine.expression
+                    } label: { Label("复制算式", systemImage: "doc.on.doc") }
+                    Button(role: .destructive) { engine.clear() } label: { Label("清空", systemImage: "trash") }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("当前算式")
+            .accessibilityValue(currentSpoken)
         }
+    }
+
+    private var currentSpoken: String {
+        let expr = engine.expression.isEmpty ? "0" : SpeechText.expression(engine.expression)
+        if let e = engine.errorMessage { return expr + "，" + e }
+        return expr + (engine.preview.map { "，" + SpeechText.result($0) } ?? "")
+    }
+
+    private func paste() {
+        engine.paste(UIPasteboard.general.string ?? "")
+        if let e = engine.errorMessage { Speaker.message(e) }
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
@@ -282,6 +346,7 @@ struct ContentView: View {
                 feedback(.medium)
             }
         })
+        .accessibilityLabel(spoken(k))
 
         if glass {
             let tint = k.isOperator ? theme.operatorKey.opacity(0.6) : theme.digitKey.opacity(0.12)
@@ -297,28 +362,57 @@ struct ContentView: View {
     @ViewBuilder
     private func label(for k: Key) -> some View {
         switch k {
-        case .digit(let d): Text("\(d)").font(.system(size: 36))
-        case .point: Text(".").font(.system(size: 36))
-        case .clear: Text("c").font(.system(size: 36))
-        case .backspace: Image(systemName: "arrow.left").font(.system(size: 26, weight: .regular))
-        case .op(let op): Text(op == "-" ? "−" : String(op)).font(.system(size: 38, weight: .light))
-        case .equals: Text("=").font(.system(size: 38, weight: .light))
-        case .openParen: Text("(").font(.system(size: 26, weight: .light))
-        case .closeParen: Text(")").font(.system(size: 26, weight: .light))
-        case .percent: Text("%").font(.system(size: 26, weight: .light))
-        case .history: Image(systemName: "clock.arrow.circlepath").font(.system(size: 20))
+        case .digit(let d): Text("\(d)").font(keyFont(36))
+        case .point: Text(".").font(keyFont(36))
+        case .clear: Text("c").font(keyFont(36))
+        case .backspace: Image(systemName: "arrow.left").font(keyFont(26))
+        case .op(let op): Text(op == "-" ? "−" : String(op)).font(keyFont(38, .light))
+        case .equals: Text("=").font(keyFont(38, .light))
+        case .openParen: Text("(").font(keyFont(26, .light))
+        case .closeParen: Text(")").font(keyFont(26, .light))
+        case .percent: Text("%").font(keyFont(26, .light))
+        case .history: Image(systemName: "clock.arrow.circlepath").font(keyFont(20))
+        }
+    }
+
+    /// 长辈模式：按键字更大更粗
+    private func keyFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: bigMode ? size * 1.3 : size, weight: bigMode ? .semibold : weight)
+    }
+
+    /// 按键的读法（旁白和朗读按键共用）
+    private func spoken(_ k: Key) -> String {
+        switch k {
+        case .digit(let d): return "\(d)"
+        case .point: return SpeechText.key(".")
+        case .clear: return "清空"
+        case .backspace: return "退格"
+        case .op(let op): return SpeechText.key(String(op))
+        case .equals: return "等于"
+        case .openParen: return "左括号"
+        case .closeParen: return "右括号"
+        case .percent: return "百分号"
+        case .history: return "历史记录"
         }
     }
 
     private func press(_ k: Key) {
         feedback()
+        if k != .equals { Speaker.key(spoken(k)) }
         switch k {
         case .digit(let d): engine.inputDigit(d)
         case .point: engine.inputDecimalPoint()
         case .clear: engine.clear()
         case .backspace: engine.backspace()
         case .op(let op): engine.inputOperator(op)
-        case .equals: engine.equals()
+        case .equals:
+            let before = engine.history.last?.id
+            engine.equals()
+            if let e = engine.errorMessage {
+                Speaker.message(e)
+            } else if let last = engine.history.last, last.id != before {
+                Speaker.result(last.result)
+            }
         case .openParen: engine.inputParenthesis(open: true)
         case .closeParen: engine.inputParenthesis(open: false)
         case .percent: engine.inputPercent()

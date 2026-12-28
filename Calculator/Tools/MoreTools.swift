@@ -124,6 +124,8 @@ struct AASplitView: View {
 
     @State private var people: [Person] = [Person(name: "我"), Person(name: "小明"), Person(name: "小红")]
 
+    @State private var exported: ExportedFile?
+
     private var total: Double { people.compactMap { $0.paid.number }.reduce(0, +) }
 
     /// 贪心配对：欠钱最多的先转给垫付最多的
@@ -195,10 +197,54 @@ struct AASplitView: View {
                                 .joined(separator: "\n")
                         } label: { Label("复制转账方案", systemImage: "doc.on.doc") }
                     }
+                    Button {
+                        exported = ExportedFile.image(name: "AA账单", billCard)
+                    } label: { Label("生成账单图片", systemImage: "photo") }
                 }
             }
         }
         .keyboardDoneButton()
+        .shareSheet($exported)
+    }
+
+    /// 发到群里的账单图，固定浅色
+    private var billCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("AA 账单").font(.system(size: 24, weight: .bold))
+            Text(Date().formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
+                .font(.system(size: 13)).foregroundColor(.gray)
+            Divider()
+            ForEach(people) { p in
+                HStack {
+                    Text(p.name)
+                    Spacer()
+                    Text("垫付 \(Fmt.money(p.paid.number ?? 0))").foregroundColor(.gray)
+                }
+            }
+            Divider()
+            HStack {
+                Text("总花费 \(Fmt.money(total))")
+                Spacer()
+                Text("每人 \(Fmt.money(total / Double(max(people.count, 1))))").bold()
+            }
+            Divider()
+            if transfers.isEmpty { Text("已经平了，不用转账") }
+            ForEach(Array(transfers.enumerated()), id: \.offset) { _, t in
+                HStack {
+                    Text("\(t.0) → \(t.1)").bold()
+                    Spacer()
+                    Text("\(Fmt.money(t.2)) 元").bold().foregroundColor(.blue)
+                }
+            }
+            Text("荷凌计算器").font(.system(size: 11)).foregroundColor(.gray)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(.system(size: 16))
+        .foregroundColor(.black)
+        .padding(22)
+        .frame(width: 340)
+        .background(Color.white)
+        .environment(\.colorScheme, .light)
     }
 }
 

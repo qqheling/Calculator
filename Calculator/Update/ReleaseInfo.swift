@@ -20,13 +20,26 @@ struct ReleaseInfo: Decodable, Equatable, Identifiable {
         tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name
     }
 
-    /// 安装包，只认 GitHub 上的 https 地址
+    /// 备用线路：发布时 CI 会把安装包和版本信息放到仓库的 dist 分支，经 jsDelivr CDN 访问
+    static let mirrorBase = "https://cdn.jsdelivr.net/gh/qqheling/Calculator@dist/"
+
+    /// 安装包，只认 GitHub 和备用线路的地址
     var ipa: Asset? {
         assets.first {
             $0.name.lowercased().hasSuffix(".ipa")
-                && $0.browser_download_url.scheme == "https"
-                && $0.browser_download_url.host == "github.com"
+                && ($0.browser_download_url.absoluteString.hasPrefix("https://github.com/")
+                    || $0.browser_download_url.absoluteString.hasPrefix(Self.mirrorBase))
         }
+    }
+
+    /// 依次尝试的下载地址：先用接口给的，再用备用线路
+    var downloadURLs: [URL] {
+        guard let ipa else { return [] }
+        var urls = [ipa.browser_download_url]
+        if let mirror = URL(string: Self.mirrorBase + "Calculator-\(version).ipa"), !urls.contains(mirror) {
+            urls.append(mirror)
+        }
+        return urls
     }
 
     /// 更新说明：优先取「本次更新」一节，没有就用全文

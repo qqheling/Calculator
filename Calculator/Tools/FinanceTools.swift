@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 // MARK: - 理财（复利 + 定投）
@@ -57,6 +58,7 @@ struct InvestView: View {
                         ResultRow(title: "总收益率", value: Fmt.percent((last.value - last.invested) / last.invested))
                     }
                 }
+                Section("收益曲线") { curve(rows) }
                 Section("逐年") {
                     ForEach(rows) { r in
                         HStack {
@@ -71,6 +73,32 @@ struct InvestView: View {
             }
         }
         .keyboardDoneButton()
+    }
+
+    private struct Point: Identifiable {
+        let year: Int
+        let kind: String
+        let amount: Double
+        var id: String { "\(year)\(kind)" }
+    }
+
+    private func curve(_ rows: [YearRow]) -> some View {
+        var points = [Point(year: 0, kind: "总金额", amount: (principal.number ?? 0) / 10_000),
+                      Point(year: 0, kind: "投入", amount: (principal.number ?? 0) / 10_000)]
+        for r in rows {
+            points.append(Point(year: r.id, kind: "总金额", amount: r.value / 10_000))
+            points.append(Point(year: r.id, kind: "投入", amount: r.invested / 10_000))
+        }
+        return Chart(points) { p in
+            LineMark(x: .value("年", p.year), y: .value("万元", p.amount))
+                .foregroundStyle(by: .value("类型", p.kind))
+        }
+        .chartForegroundStyleScale(["总金额": Color.blue, "投入": Color.gray])
+        .chartXAxisLabel("第几年")
+        .chartYAxisLabel("万元")
+        .frame(height: 200)
+        .padding(.vertical, 6)
+        .accessibilityLabel("投入和总金额随年份变化的曲线")
     }
 }
 
