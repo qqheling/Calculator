@@ -21,9 +21,45 @@ enum WidgetBridge {
         if let data = try? JSONEncoder().encode(last) {
             defaults.set(data, forKey: "widget.last")
         }
+        reload(Kind.lastResult)
+    }
+
+    enum Kind {
+        static let lastResult = "com.cjh.calculator.lastResult"
+        static let timeFlow = "com.cjh.calculator.timeFlow"
+        static let ledger = "com.cjh.calculator.ledger"
+        static let countdown = "com.cjh.calculator.countdown"
+    }
+
+    private static func reload(_ kind: String) {
         #if canImport(WidgetKit) && os(iOS)
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetCenter.shared.reloadTimelines(ofKind: kind)
         #endif
+    }
+
+    // MARK: 时光流年、记账、倒数日
+
+    /// App 打开过就会写入。小组件读不到，说明还没打开过 App，或签名时没开 App Group
+    static var isLinked: Bool { defaults.bool(forKey: "widget.linked") }
+    static func markLinked() { defaults.set(true, forKey: "widget.linked") }
+
+    static func saveLife(_ v: LifeSpan) { push(v, "widget.life", Kind.timeFlow) }
+    static func life() -> LifeSpan? { read("widget.life") }
+    static func saveLedger(_ v: LedgerSummary) { push(v, "widget.ledger", Kind.ledger) }
+    static func ledger() -> LedgerSummary? { read("widget.ledger") }
+    static func saveCountdowns(_ v: [CountdownEvent]) { push(v, "widget.countdowns", Kind.countdown) }
+    static func countdowns() -> [CountdownEvent] { read("widget.countdowns") ?? [] }
+
+    /// 内容有变化才写入并刷新，省下系统给小组件的刷新次数
+    private static func push<T: Codable & Equatable>(_ value: T, _ key: String, _ kind: String) {
+        let old: T? = read(key)
+        guard old != value, let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+        reload(kind)
+    }
+
+    private static func read<T: Decodable>(_ key: String) -> T? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
     static func last() -> Last? {

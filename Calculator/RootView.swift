@@ -54,6 +54,9 @@ struct RootView: View {
     @AppStorage(CustomThemeConfig.storageKey) private var customTheme = ""
     @AppStorage("bigMode") private var bigMode = false
     @State private var showSettings = false
+    @State private var newEntry: LedgerEntry?
+    /// 只在调试版用：预览小组件的样子
+    @State private var showGallery = false
 
     private var engine: CalculatorEngine { router.engine }
     private var tab: AppTab { router.tab }
@@ -89,11 +92,18 @@ struct RootView: View {
         .sheet(item: Binding(get: { showSettings ? nil : updater.prompt }, set: { updater.prompt = $0 })) { release in
             UpdatePrompt(updater: updater, release: release)
         }
+        .sheet(item: $newEntry) { LedgerEditor(entry: $0) }
+        #if DEBUG
+        .fullScreenCover(isPresented: $showGallery) {
+            if #available(iOS 17, *) { WidgetGallery() }
+        }
+        #endif
         .task { await updater.autoCheck() }
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
             engine.syncNow()
             Task { await updater.autoCheck() }
+            syncWidgets()
             // 控制中心按钮 / 快捷指令打开 App 时要去的页面
             if let route = WidgetBridge.takePendingRoute(), let url = URL(string: route) {
                 open(url)
@@ -103,9 +113,28 @@ struct RootView: View {
         .environmentObject(router)
     }
 
+    /// 每次回到前台把数据交给小组件，升级前就有的倒数日和账目也能显示
+    private func syncWidgets() {
+        WidgetBridge.markLinked()
+        LedgerStore.shared.syncWidget()
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: "countdown.events"),
+           let list = try? JSONDecoder().decode([CountdownEvent].self, from: data) {
+            WidgetBridge.saveCountdowns(list)
+        }
+        TimeFlowView.syncWidget()
+    }
+
     private func open(_ url: URL) {
+        #if DEBUG
+        if url.host == "widgets" { showGallery = true; return }
+        #endif
         if url.scheme == "helingcalc", url.host == "settings" {
             showSettings = true
+        } else if url.scheme == "helingcalc", url.host == "ledger" {
+            // 小组件上的「记一笔」
+            router.handle(URL(string: "helingcalc://tool/ledger")!)
+            newEntry = LedgerEntry(amount: 0, category: LedgerStore.expenseCategories[0])
         } else {
             router.handle(url)
         }

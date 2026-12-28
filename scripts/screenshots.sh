@@ -43,6 +43,10 @@ shot "$IPHONE" calc-big -bigMode YES
 shot "$IPHONE" calc-custom -theme custom
 R="helingcalc://tool/"
 shot "$IPHONE" warmup -widget.pendingRoute "${R}bmi"
+shot "$IPHONE" widgets -widget.pendingRoute helingcalc://widgets
+sleep 5; xcrun simctl io "$IPHONE" screenshot "$OUT/widgets.png" >/dev/null 2>&1
+shot "$IPHONE" timeflow -birthday.date 788918400 -widget.pendingRoute "${R}timeFlow"
+shot "$IPHONE" ledger-new -widget.pendingRoute helingcalc://ledger/new
 for t in ledger deposit energy unitPrice retire birthday mortgage invest aa scientific; do
   shot "$IPHONE" "tool-$t" -widget.pendingRoute "$R$t"
 done

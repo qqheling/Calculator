@@ -47,6 +47,11 @@ final class LedgerStore: ObservableObject {
 
     private func persist() {
         if let data = try? JSONEncoder().encode(entries) { UserDefaults.standard.set(data, forKey: key) }
+        syncWidget()
+    }
+
+    func syncWidget() {
+        WidgetBridge.saveLedger(.make(entries.map { ($0.date, $0.amount, $0.isIncome, $0.category) }, now: Date()))
     }
 }
 

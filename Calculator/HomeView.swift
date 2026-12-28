@@ -228,6 +228,7 @@ struct ToolScreen: View {
             case .unitPrice: UnitPriceView()
             case .retire: RetireView()
             case .birthday: BirthdayView()
+            case .timeFlow: TimeFlowView()
             }
         }
         .navigationTitle(tool.title)

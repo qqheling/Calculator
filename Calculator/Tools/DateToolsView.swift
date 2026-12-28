@@ -68,15 +68,6 @@ final class HolidayStore: ObservableObject {
     }
 }
 
-// MARK: - 倒数日
-
-struct CountdownEvent: Identifiable, Codable, Equatable {
-    var id = UUID()
-    var name: String
-    var date: Date
-    var yearly: Bool
-}
-
 // MARK: - 界面
 
 struct DateCalcView: View {
@@ -100,6 +91,7 @@ struct DateCalcView: View {
 
     private func saveEvents(_ list: [CountdownEvent]) {
         eventsData = (try? JSONEncoder().encode(list)) ?? Data()
+        WidgetBridge.saveCountdowns(list)
     }
 
     var body: some View {
@@ -202,7 +194,7 @@ struct DateCalcView: View {
     @ViewBuilder
     private var countdownSection: some View {
         let today = cal.startOfDay(for: Date())
-        let list = events.map { ($0, nextDate(of: $0, from: today)) }.sorted { $0.1 < $1.1 }
+        let list = events.map { ($0, $0.next(from: today)) }.sorted { $0.1 < $1.1 }
         Section {
             if list.isEmpty {
                 Text("添加生日、纪念日、考试等，随时看还有几天").foregroundStyle(.secondary)
@@ -240,7 +232,7 @@ struct DateCalcView: View {
                 Label("添加倒数日", systemImage: "plus")
             }
         } footer: {
-            Text("勾选「每年重复」的（如生日）会自动算到下一次。左滑删除。")
+            Text("勾选「每年重复」的（如生日）会自动算到下一次。左滑删除。桌面可以添加「倒数日」小组件。")
         }
     }
 
@@ -308,15 +300,6 @@ struct DateCalcView: View {
         return d
     }
 
-    private func nextDate(of e: CountdownEvent, from today: Date) -> Date {
-        let d = cal.startOfDay(for: e.date)
-        guard e.yearly, d < today else { return d }
-        var comps = cal.dateComponents([.month, .day], from: d)
-        comps.year = cal.component(.year, from: today)
-        var next = cal.date(from: comps) ?? d
-        if next < today { comps.year! += 1; next = cal.date(from: comps) ?? d }
-        return next
-    }
 }
 
 private struct CountdownEditor: View {

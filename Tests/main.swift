@@ -22,6 +22,7 @@ func near(_ got: Double?, _ want: Double, _ name: String, tolerance: Double = 0.
 try testEngine()
 testTools()
 testLife()
+testTimeFlow()
 try testUpdate()
 
 print("通过 \(passed) 项，失败 \(failures) 项")

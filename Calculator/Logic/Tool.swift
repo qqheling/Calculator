@@ -10,6 +10,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
     case size, random
     case ledger, deposit, energy
     case unitPrice, retire, birthday
+    case timeFlow
 
     var id: String { rawValue }
 
@@ -43,6 +44,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .unitPrice: return "单价比较"
         case .retire: return "退休年龄"
         case .birthday: return "年龄生日"
+        case .timeFlow: return "时光流年"
         }
     }
 
@@ -77,6 +79,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .unitPrice: return "cart"
         case .retire: return "figure.walk"
         case .birthday: return "gift"
+        case .timeFlow: return "hourglass"
         }
     }
 
@@ -119,6 +122,7 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
         case .unitPrice: return ["超市", "划算", "哪个便宜", "比价"]
         case .retire: return ["延迟退休", "养老"]
         case .birthday: return ["生肖", "星座", "属相", "周岁", "农历"]
+        case .timeFlow: return ["进度", "今年", "放假", "周末", "假期", "倒计时"]
         }
     }
 

@@ -6,6 +6,9 @@ import AppIntents
 struct HelingWidgets: WidgetBundle {
     var body: some Widget {
         LastResultWidget()
+        TimeFlowWidget()
+        LedgerWidget()
+        CountdownWidget()
         OpenCalculatorControl()
         OpenScanControl()
     }
@@ -36,14 +39,6 @@ struct ResultProvider: TimelineProvider {
     private func current() -> ResultEntry {
         let last = WidgetBridge.last()
         return ResultEntry(date: .now, expression: last?.expression, result: last?.result)
-    }
-}
-
-private enum Brand {
-    static let top = Color(red: 0x86 / 255, green: 0x9F / 255, blue: 0xCE / 255)
-    static let bottom = Color(red: 0x55 / 255, green: 0x6E / 255, blue: 0xA3 / 255)
-    static var gradient: LinearGradient {
-        LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -135,15 +130,9 @@ struct LastResultView: View {
     }
 }
 
-private extension WidgetFamily {
-    var isAccessory: Bool {
-        self == .accessoryInline || self == .accessoryCircular || self == .accessoryRectangular
-    }
-}
-
 struct LastResultWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "com.cjh.calculator.lastResult", provider: ResultProvider()) { entry in
+        StaticConfiguration(kind: WidgetBridge.Kind.lastResult, provider: ResultProvider()) { entry in
             LastResultView(entry: entry)
         }
         .configurationDisplayName("荷凌计算器")

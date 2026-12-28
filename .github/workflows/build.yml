@@ -28,6 +28,7 @@ jobs:
       - name: Test calculations
         run: |
           swiftc -swift-version 5 Calculator/Logic/*.swift Calculator/CalculatorEngine.swift Shared/WidgetBridge.swift \
+            Shared/WidgetModels.swift Shared/TimeFlow.swift \
             Calculator/Update/ReleaseInfo.swift Tests/*.swift -o "$RUNNER_TEMP/tests"
           "$RUNNER_TEMP/tests"
 
