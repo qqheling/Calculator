@@ -1,0 +1,31 @@
+name: Screenshots
+
+# 手动运行：在 iPhone / iPad 模拟器里打开各页面并截图，用来检查界面
+on:
+  workflow_dispatch:
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Build for simulator
+        run: |
+          brew install xcodegen
+          swift scripts/flatten-icon.swift assets/AppIcon-source.png Calculator/Assets.xcassets/AppIcon.appiconset/icon.png
+          xcodegen generate
+          xcodebuild -project Calculator.xcodeproj -scheme Calculator -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim ARCHS=arm64 \
+            build > build.log 2>&1 || { grep -E 'error:' build.log; tail -30 build.log; exit 1; }
+      - name: Take screenshots
+        run: bash scripts/screenshots.sh build/sim/Build/Products/Debug-iphonesimulator/Calculator.app shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
